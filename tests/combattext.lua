@@ -11,7 +11,13 @@ end
 local function noop() end
 local methods = {
     SetSize = noop, SetFrameStrata = noop, SetMovable = noop, SetClampedToScreen = noop, RegisterForDrag = noop,
-    SetTextColor = noop, Raise = noop,
+    Raise = noop, SetShadowColor = noop, SetShadowOffset = noop,
+    GetWidth = function() return 1000 end,
+    SetTextColor = function(self, ...) self.color = { ... } end,
+    SetFont = function(self, ...) self.font = { ... } end,
+    SetAlpha = function(self, alpha) self.alpha = alpha end,
+    Show = function(self) self.shown = true end,
+    Hide = function(self) self.shown = false end,
     RegisterEvent = function(self, name) events[name] = self end,
     SetScript = function(self, name, fn) self.scripts[name] = fn end,
     SetShown = function(self, value) self.shown = value end,
@@ -35,6 +41,7 @@ CreateFrame = function(_, name)
     return frame
 end
 UIParent, SlashCmdList = CreateFrame(), {}
+STANDARD_TEXT_FONT = "Fonts/FRIZQT__.TTF"
 C_Timer = { After = function(delay, callback)
     timers[#timers + 1] = { at = now + delay, run = callback }
 end }
@@ -76,6 +83,8 @@ local function advance(elapsed)
         timer.run()
     end
     now = untilTime
+    local frame = named.BlipKitCombatTextAnchor
+    if frame and frame.shown and frame.scripts.OnUpdate then frame.scripts.OnUpdate(frame, elapsed) end
 end
 local function hit(unit, action, school)
     event("UNIT_COMBAT", unit, action, secret, amount, school)
@@ -93,13 +102,26 @@ end
 local function anchor()
     return named.BlipKitCombatTextAnchor
 end
+local function visibleLines(hurricane)
+    local found = {}
+    for i, font in ipairs(anchor() and anchor().fonts or {}) do
+        if i > 1 and font.shown and (font.text:match("^Hurricane") ~= nil) == hurricane then
+            found[#found + 1] = font
+        end
+    end
+    table.sort(found, function(a, b) return a.point[5] < b.point[5] end)
+    return found
+end
 local function result()
-    return anchor() and anchor().fonts[2].text or ""
+    local font = visibleLines(false)[1]
+    return font and font.text or ""
 end
 local function count()
-    return anchor() and anchor().fonts[3].text or ""
+    local font = visibleLines(true)[1]
+    return font and font.text or ""
 end
 
+BlipKitDB = { modules = { combattext = { position = { point = "CENTER", relativePoint = "CENTER", x = 0, y = 260 } } } }
 assert(loadfile("BlipKit/Core.lua"))("BlipKit", ns)
 assert(loadfile("BlipKit/CombatText.lua"))("BlipKit", ns)
 event("ADDON_LOADED", "BlipKit")
@@ -107,6 +129,7 @@ event("PLAYER_LOGIN")
 event("PLAYER_ENTERING_WORLD")
 local settings = BlipKitDB.modules.combattext
 assert(settings.enabled and settings.locked and not anchor())
+assert(settings.rightLane and settings.position == nil and settings.fontSize == 24, "Migrate the old point once")
 hit("target", "MISS", 1)
 hit("player", "IMMUNE", 1)
 hit(secret, secret, secret)
@@ -197,7 +220,12 @@ hit("nameplate6", "WOUND", 8)
 hit("nameplate7", "WOUND", 8)
 advance(0.25)
 assert(count() == "Hurricane ~2" and result() == "IMMUNE", "One tick counts only distinct readable or hidden-school wounds")
+local firstCount, immune = visibleLines(true)[1], visibleLines(false)[1]
+assert(firstCount.font[2] == 26 and firstCount.font[3] == "THICKOUTLINE" and immune.font[2] == 24)
+assert(firstCount.color[1] ~= immune.color[1])
+local initialY = firstCount.point[5]
 advance(0.75)
+assert(firstCount.point[5] > initialY, "Combat text scrolls upward")
 hit("nameplate3", "WOUND", 8)
 event("UNIT_SPELLCAST_CHANNEL_STOP", "party1")
 hit("nameplate2", "WOUND", 8)
@@ -205,6 +233,14 @@ event("UNIT_SPELLCAST_CHANNEL_STOP", "player")
 hit("nameplate4", "WOUND", 8)
 advance(0.25)
 assert(count() == "Hurricane ~2", "A finished tick flushes, but later hits must be ignored")
+local counts = visibleLines(true)
+assert(#counts == 2 and counts[2] == firstCount and counts[2].point[5] - counts[1].point[5] >= 26,
+    "Two consecutive ticks remain readable at separate heights")
+ns.CombatText.SetFontSize(29)
+assert(settings.fontSize == 29 and counts[1].font[2] == 31 and counts[2].font[2] == 31
+    and counts[2].point[5] - counts[1].point[5] >= 31, "Resize and reflow text already on screen")
+advance(0.4)
+assert(firstCount.shown and firstCount.alpha < 1 and firstCount.alpha > 0, "Older entries fade before removal")
 advance(2)
 assert(count() == "" and result() == "")
 channel(17402)
@@ -226,14 +262,19 @@ print("Combat Text Hurricane: localized/rank matching, per-tick visible counts, 
 SlashCmdList.BLIPKIT("combattext unlock")
 local frame = anchor()
 assert(frame.shown and frame.mouse and frame.fonts[1].shown and not settings.locked)
+assert(frame.point[4] == 230 and frame.point[5] < 0, "Default lane is right of center")
 frame.scripts.OnDragStart(frame)
 assert(frame.moving)
 frame:SetPoint("TOPLEFT", UIParent, "TOPLEFT", 40, -80)
 frame.scripts.OnDragStop(frame)
 assert(not frame.moving and settings.position.point == "TOPLEFT" and settings.position.relativePoint == "TOPLEFT"
     and settings.position.x == 40 and settings.position.y == -80)
+event("ADDON_LOADED", "BlipKit")
+assert(settings.position.x == 40 and settings.fontSize == 29, "Later loads preserve the new position and font size")
 SlashCmdList.BLIPKIT("combattext lock")
 assert(settings.locked and not frame.shown and not frame.mouse)
 SlashCmdList.BLIPKIT("combattext reset")
 assert(settings.position == nil and frame.point[1] == "CENTER")
+assert(frame.point[4] == 230 and frame.point[5] < 0)
 print("Combat Text settings: enable/disable, lock/unlock, drag persistence, and reset passed")
+print("Combat Text lane: right-side migration, outlined fonts, sizing, upward motion, spacing and fade passed")

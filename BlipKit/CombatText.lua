@@ -1,6 +1,15 @@
 local _, ns = ...
 local id = "combattext"
-local settings, anchor, handle, resultText, hurricaneText
+local settings, anchor, handle
+local lines, free = {}, {}
+local lifetime, fadeTime, speed, maxLines = 1.8, 0.65, 44, 5
+local minFontSize, maxFontSize = 18, 32
+local colors = {
+    hurricane = { 0.39, 0.91, 1 },
+    IMMUNE = { 1, 0.66, 0.97 },
+    RESIST = { 1, 0.75, 0.33 },
+    MISS = { 1, 0.91, 0.68 },
+}
 local channel, tick, pending, sent
 local attacks, targetVersion = {}, 0
 local tickWindow, resultWindow = 0.22, 0.05
@@ -42,20 +51,46 @@ local function placeAnchor()
     if pos then
         anchor:SetPoint(pos.point, UIParent, pos.relativePoint, pos.x, pos.y)
     else
-        anchor:SetPoint("CENTER", UIParent, "CENTER", 0, 260)
+        anchor:SetPoint("CENTER", UIParent, "CENTER", UIParent:GetWidth() * 0.23, -65)
     end
 end
 
 local function updateDisplay()
     anchor:EnableMouse(not settings.locked)
     handle:SetShown(not settings.locked)
-    anchor:SetShown(ns.IsEnabled(id) and (not settings.locked
-        or resultText:GetText() ~= "" or hurricaneText:GetText() ~= ""))
+    anchor:SetShown(ns.IsEnabled(id) and (not settings.locked or #lines > 0))
+end
+
+local function layoutLines(now)
+    local y = -settings.fontSize - 8
+    local i = 1
+    while i <= #lines do
+        local line = lines[i]
+        local age = now - line.started
+        if age >= lifetime then
+            table.remove(lines, i)
+            line.text:Hide()
+            free[#free + 1] = line.text
+        else
+            y = math.max(age * speed, y + settings.fontSize + 8)
+            line.text:SetPoint("BOTTOM", anchor, "TOP", 0, y)
+            line.text:SetAlpha(math.min(1, (lifetime - age) / fadeTime))
+            i = i + 1
+        end
+    end
+    if #lines == 0 then
+        anchor:SetScript("OnUpdate", nil)
+        updateDisplay()
+    end
+end
+
+local function applyFont(line)
+    line.text:SetFont(STANDARD_TEXT_FONT, settings.fontSize + (line.kind == "hurricane" and 2 or 0), "THICKOUTLINE")
 end
 
 local function buildAnchor()
     anchor = CreateFrame("Frame", "BlipKitCombatTextAnchor", UIParent)
-    anchor:SetSize(235, 62)
+    anchor:SetSize(235, 30)
     anchor:SetFrameStrata("DIALOG")
     anchor:SetMovable(true)
     anchor:SetClampedToScreen(true)
@@ -67,33 +102,46 @@ local function buildAnchor()
         settings.position = { point = point, relativePoint = relativePoint, x = x, y = y }
     end)
     handle = anchor:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-    handle:SetPoint("TOP", 0, -3)
+    handle:SetPoint("CENTER")
     handle:SetText("Drag to move Combat Text")
-    resultText = anchor:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
-    resultText:SetPoint("TOP", 0, -19)
-    resultText:SetTextColor(1, 0.65, 0.35)
-    hurricaneText = anchor:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
-    hurricaneText:SetPoint("TOP", 0, -39)
-    hurricaneText:SetTextColor(0.65, 0.9, 1)
-    resultText:SetText("")
-    hurricaneText:SetText("")
     placeAnchor()
 end
 
-local expirations = {}
-local function show(kind, text, duration)
+local function show(kind, text)
     if not anchor then buildAnchor() end
-    local line = kind == "miss" and resultText or hurricaneText
-    local expiration = {}
-    expirations[kind] = expiration
-    line:SetText(text)
+    local font
+    if #lines == maxLines then
+        font = table.remove(lines).text
+    else
+        font = table.remove(free)
+        if not font then
+            font = anchor:CreateFontString(nil, "OVERLAY")
+            font:SetShadowColor(0, 0, 0, 1)
+            font:SetShadowOffset(2, -2)
+        end
+    end
+    local now = GetTime()
+    local line = { text = font, kind = kind, started = now }
+    table.insert(lines, 1, line)
+    applyFont(line)
+    local color = colors[kind] or colors.MISS
+    font:SetTextColor(color[1], color[2], color[3])
+    font:SetText(text)
+    font:Show()
+    layoutLines(now)
+    if #lines == 1 then anchor:SetScript("OnUpdate", function() layoutLines(GetTime()) end) end
     updateDisplay()
-    C_Timer.After(duration, function()
-        if expirations[kind] ~= expiration then return end
-        line:SetText("")
-        updateDisplay()
-    end)
 end
+
+ns.CombatText = {
+    minFontSize = minFontSize,
+    maxFontSize = maxFontSize,
+    SetFontSize = function(size)
+        settings.fontSize = math.max(minFontSize, math.min(maxFontSize, math.floor(size + 0.5)))
+        for _, line in ipairs(lines) do applyFont(line) end
+        if #lines > 0 then layoutLines(GetTime()) end
+    end,
+}
 
 local function recordAttack(window, physical)
     local now = GetTime()
@@ -124,16 +172,16 @@ local function flushResults(batch)
     if pending ~= batch then return end
     pending = nil
     if read(IsInGroup, "boolean") ~= false or read(UnitExists, "boolean", "pet") ~= false then return end
-    local labels, shown = {}, {}
+    local shown = {}
     for _, hit in ipairs(batch) do
         if (hit.channelTick and hit.plate) or matchAttack(hit) then
             local label = results[hit.action]
             if label and not shown[label] then
-                labels[#labels + 1], shown[label] = label, true
+                shown[label] = true
+                show(hit.action, label)
             end
         end
     end
-    if #labels > 0 then show("miss", table.concat(labels, " / "), 2) end
 end
 
 local function queueResult(unit, action, school, plate, now)
@@ -166,7 +214,7 @@ local function countTarget(unit)
         C_Timer.After(tickWindow, function()
             if tick ~= batch then return end
             tick = nil
-            show("hurricane", ("Hurricane ~%d"):format(#batch), 1.5)
+            show("hurricane", ("Hurricane ~%d"):format(#batch))
         end)
     end
     for _, previous in ipairs(tick) do
@@ -257,10 +305,14 @@ local function command(action)
 end
 
 local function clear()
-    channel, tick, pending, sent, attacks, expirations = nil, nil, nil, nil, {}, {}
+    channel, tick, pending, sent, attacks = nil, nil, nil, nil, {}
     if anchor then
-        resultText:SetText("")
-        hurricaneText:SetText("")
+        for _, line in ipairs(lines) do
+            line.text:Hide()
+            free[#free + 1] = line.text
+        end
+        lines = {}
+        anchor:SetScript("OnUpdate", nil)
         updateDisplay()
     end
 end
@@ -272,6 +324,11 @@ ns.RegisterModule(id, {
     init = function(saved)
         settings = saved
         if settings.locked == nil then settings.locked = true end
+        if not settings.rightLane then
+            settings.position = nil
+            settings.rightLane = true
+        end
+        ns.CombatText.SetFontSize(tonumber(settings.fontSize) or 24)
     end,
     setEnabled = function(enabled)
         if not enabled then

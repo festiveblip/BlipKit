@@ -10,6 +10,8 @@ In WoWUp, choose **Install from URL** and enter `https://github.com/festiveblip/
 
 Open **BlipKit Settings** with `/bk` or `/blip`, by left-clicking the **BK** minimap button, or from **Options → AddOns → BlipKit**. If you use a minimap button collector such as EllesmereUI's, look for **BK** in its button group. From settings you can enable modules, change their options, open the Dungeon Browser, and use tools like marker refresh and item diagnostics. Drag the button around the map to reposition it when it's not in a collector; hide or reset it from **General**.
 
+**New in 1.3.4:** Combat Text scrolls up the right side with larger outlined lettering, a brighter Hurricane count, and an adjustable font size.
+
 **New in 1.3.3:** Item overlays use outlined, color-coded letter badges instead of tiny icons, including on Blizzard's bank buttons.
 
 **New in 1.3.2:** DialogKey shows the number key next to each selectable NPC gossip and quest greeting choice.
@@ -97,7 +99,7 @@ Combat Text shows likely outgoing immunities, full resists, misses, and other fa
 
 `Hurricane ~N` estimates how many enemies a tick hit, counting only enemies with visible nameplates. Enable enemy nameplates for the most useful count. Other nearby damage can affect the estimate, and enemies without visible plates aren't counted.
 
-In `/bk → Combat Text`, enable or disable the module, unlock the anchor to drag it, or reset its position. The same anchor controls are available with `/bk combattext lock`, `/bk combattext unlock`, and `/bk combattext reset`.
+Combat Text scrolls upward and fades on the right side by default. The update moves old Combat Text anchors to the new default once. In `/bk → Combat Text`, you can toggle the module, change its font size, or unlock the anchor to drag it. Use **Reset anchor position** to return to the right side. The anchor commands are `/bk combattext lock`, `/bk combattext unlock`, and `/bk combattext reset`.
 
 ## Kill Indicator
 
