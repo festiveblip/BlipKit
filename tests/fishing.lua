@@ -341,4 +341,15 @@ assert(worn[16] == "item:6365", "Expected usable Strong Fishing Pole when Arcani
 SlashCmdList.BLIPKIT("fishing off")
 unusableItems[19970] = nil
 
+-- 10. Shared toggle/action key is rejected via slash commands and never overridden at runtime.
+SlashCmdList.BLIPKIT("fishing key F8")
+assert(BlipKitDB.modules.fishing.actionKey == "MOUSEWHEELUP", "Action key must not match toggle key")
+SlashCmdList.BLIPKIT("fishing togglekey MOUSEWHEELUP")
+assert(savedBindings.BLIPKIT_FISHING_TOGGLE == "F8", "Toggle key must not match action key")
+savedBindings.BLIPKIT_FISHING_TOGGLE = "MOUSEWHEELUP"
+SlashCmdList.BLIPKIT("fishing on")
+assert(overrides.MOUSEWHEELUP == nil and hudText == "Fishing: Key conflict (MOUSEWHEELUP)")
+SlashCmdList.BLIPKIT("fishing off")
+savedBindings.BLIPKIT_FISHING_TOGGLE = "F8"
+
 print("Fishing module: all assertions passed")

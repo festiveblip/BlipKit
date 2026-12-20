@@ -379,6 +379,12 @@ local function updateHUD(label)
     if frame.Show then frame:Show() end
 end
 
+local function isToggleKey(key)
+    if not key or not _G.GetBindingKey then return false end
+    local k1, k2 = _G.GetBindingKey("BLIPKIT_FISHING_TOGGLE")
+    return (k1 and normalizeKey(k1) == key) or (k2 and normalizeKey(k2) == key) or false
+end
+
 local function clearBinding()
     if _G.ClearOverrideBindings then _G.ClearOverrideBindings(bindingFrame) end
 end
@@ -422,6 +428,10 @@ updateBinding = function()
     end
     local key = normalizeKey(settings.actionKey) or "MOUSEWHEELDOWN"
     clearBinding()
+    if isToggleKey(key) then
+        updateHUD("Fishing: Key conflict (" .. key .. ")")
+        return
+    end
     if channeling or looting or waitingPostReel then
         if _G.SetOverrideBinding then
             _G.SetOverrideBinding(bindingFrame, true, key, "INTERACTTARGET")
@@ -605,6 +615,10 @@ local function handleCommand(args)
             print("Usage: /bk fishing key <KEY> (e.g. MOUSEWHEELDOWN, MOUSEWHEELUP, F)")
             return
         end
+        if isToggleKey(normalized) then
+            print("BlipKit Fishing: action key cannot match toggle key (" .. normalized .. ").")
+            return
+        end
         settings.actionKey = normalized
         if settings.active then updateBinding() end
         print("BlipKit Fishing action key set to " .. normalized .. ".")
@@ -612,6 +626,11 @@ local function handleCommand(args)
         local normalized = normalizeKey(rest)
         if not normalized then
             print("Usage: /bk fishing togglekey <KEY> (or bind Toggle Fishing Mode in Key Bindings -> AddOns -> BlipKit)")
+            return
+        end
+        local currentAction = normalizeKey(settings.actionKey) or "MOUSEWHEELDOWN"
+        if normalized == currentAction then
+            print("BlipKit Fishing: toggle key cannot match action key (" .. normalized .. ").")
             return
         end
         if inCombat() then
