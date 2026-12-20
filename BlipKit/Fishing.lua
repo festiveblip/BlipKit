@@ -201,6 +201,28 @@ local function equipIntoSlot(target, invSlot)
     return false, false
 end
 
+local function unequipSlot(invSlot)
+    if not GetInventoryItemLink("player", invSlot) then return true, false end
+    if not _G.PickupInventoryItem then return false, false end
+    if _G.ClearCursor then _G.ClearCursor() end
+    for bag = 0, maxBagSlot() do
+        local slots = C_Container.GetContainerNumSlots(bag) or 0
+        for slot = 1, slots do
+            if not C_Container.GetContainerItemInfo(bag, slot) and C_Container.PickupContainerItem then
+                _G.PickupInventoryItem(invSlot)
+                C_Container.PickupContainerItem(bag, slot)
+                return true, true
+            end
+        end
+    end
+    if _G.PutItemInBackpack then
+        _G.PickupInventoryItem(invSlot)
+        _G.PutItemInBackpack()
+        return true, true
+    end
+    return false, false
+end
+
 local function detectAutoGear()
     local bestPole, bestPoleRank = nil, -1
     local bestGear, bestGearRank = {}, {}
@@ -410,10 +432,8 @@ local function equipFishingGear()
     for invSlot, target in pairs(targets) do
         local current = GetInventoryItemLink("player", invSlot)
         if not current or not sameItem(current, target) then
-            if current and settings.restore[invSlot] == nil then
-                if invSlot ~= 16 or not isFishingPole(current) then
-                    settings.restore[invSlot] = current
-                end
+            if settings.restore[invSlot] == nil then
+                settings.restore[invSlot] = current or false
             end
             if invSlot == 16 then
                 local offhand = GetInventoryItemLink("player", 17)
@@ -439,7 +459,10 @@ local function restoreNormalGear()
     end
     for _, slot in ipairs(order) do
         local target = settings.restore[slot]
-        if target then
+        if target == false then
+            local ok, changed = unequipSlot(slot)
+            if ok and changed then restored = restored + 1 end
+        elseif target then
             local ok, changed = equipIntoSlot(target, slot)
             if ok and changed then restored = restored + 1 end
         end

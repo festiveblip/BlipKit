@@ -105,9 +105,21 @@ C_Container = {
         return { itemID = id, hyperlink = link, isBound = true }
     end,
     PickupContainerItem = function(bag, slot)
+        if cursorItem and cursorItem.invSlot then
+            assert(not bags[bag][slot], "Expected free bag slot for unequip")
+            bags[bag][slot] = cursorItem.link
+            worn[cursorItem.invSlot] = nil
+            cursorItem = nil
+            return
+        end
         cursorItem = { bag = bag, slot = slot, link = bags[bag][slot] }
     end,
 }
+
+PickupInventoryItem = function(invSlot)
+    assert(not combat, "PickupInventoryItem called during combat")
+    cursorItem = { invSlot = invSlot, link = worn[invSlot] }
+end
 
 ClearCursor = function() cursorItem = nil end
 EquipCursorItem = function(invSlot)
@@ -303,5 +315,18 @@ SlashCmdList.BLIPKIT("disable fishing")
 assert(not ns.IsEnabled("fishing") and not ns.Fishing.IsActive())
 assert(overrides.MOUSEWHEELUP == nil)
 assert(worn[10] == "item:20006" and worn[16] == "item:20001" and worn[17] == "item:20002")
+
+-- 8. Empty slot and previously equipped weaker pole are both restored on exit.
+SlashCmdList.BLIPKIT("enable fishing")
+SlashCmdList.BLIPKIT("fishing clear")
+worn[1] = nil
+worn[16] = "item:6365"
+worn[17] = nil
+bags[0][1] = nil
+SlashCmdList.BLIPKIT("fishing on")
+assert(worn[1] == "item:19972" and worn[16] == "item:19970")
+SlashCmdList.BLIPKIT("fishing off")
+assert(worn[1] == nil, "Expected previously empty head slot to be unequipped")
+assert(worn[16] == "item:6365", "Expected previously equipped pole to be restored")
 
 print("Fishing module: all assertions passed")
