@@ -1,7 +1,7 @@
 local ns, frames, timers, messages = {}, {}, {}, {}
 local bags = { [0] = { 101, 102 }, [1] = { 103 }, [6] = { 104 } }
 local equipped, swaps = { [13] = 201, [14] = 202 }, {}
-local combat, cursor
+local combat, cursor, targeting
 local report = print
 print = function(message) messages[#messages + 1] = message end
 
@@ -65,7 +65,7 @@ C_Container = {
     end,
     GetContainerItemCooldown = function(bag, slot) return 20, bags[bag][slot], 1 end,
     PickupContainerItem = function(bag, slot)
-        assert(not combat and not cursor)
+        assert(not combat and not cursor and not targeting)
         cursor = { bag = bag, slot = slot, id = bags[bag][slot] }
     end,
 }
@@ -234,6 +234,12 @@ runScript(top, "OnEnter")
 runScript(choices()[1], "OnClick")
 assert(#swaps == 2 and cursor.id == 999 and messages[#messages]:match("cursor is busy"))
 cursor = nil
+targeting = true
+SpellIsTargeting = function() return targeting end
+runScript(top, "OnEnter")
+runScript(choices()[1], "OnClick")
+assert(#swaps == 2 and not cursor and messages[#messages]:match("cursor is busy"))
+targeting = false
 
 combat = true
 runScript(top, "OnEnter")

@@ -52,7 +52,7 @@ local function equip(entry, inventorySlot)
     end
     if not matches(entry, item) then
         print("Trinket Menu: That trinket is no longer in your bags.")
-    elseif item.isLocked or GetCursorInfo() then
+    elseif item.isLocked or GetCursorInfo() or (SpellIsTargeting and SpellIsTargeting()) then
         print("Trinket Menu: The trinket or cursor is busy. Try again.")
     else
         C_Container.PickupContainerItem(bag, slot)
