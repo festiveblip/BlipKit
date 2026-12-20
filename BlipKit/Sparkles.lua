@@ -193,7 +193,10 @@ local function refresh(enforce)
     if not object and not dead and read(UnitExists, unit) == true then
         hide()
         setCVar(plateCVar, "0")
-        pause("unit")
+        local nonAttackableNPC = read(UnitIsPlayer, unit) == false
+            and read(UnitPlayerControlled, unit) ~= true
+            and read(UnitCanAttack, "player", unit) == false
+        if not nonAttackableNPC then pause("unit") end
         return
     end
     if not object and not dead then

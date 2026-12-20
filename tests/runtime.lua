@@ -81,6 +81,13 @@ do
     UnitIsGameObject = function(unit) local target = activeSoftTarget(unit); return target and target.object == true end
     UnitExists = function(unit) local target = activeSoftTarget(unit); return target and not target.object end
     UnitIsDead = function(unit) local target = activeSoftTarget(unit); return target and target.dead == true end
+    UnitIsPlayer = function(unit) local target = activeSoftTarget(unit); return target and target.player == true end
+    UnitPlayerControlled = UnitIsPlayer
+    UnitCanAttack = function(source, unit)
+        assert(source == "player")
+        local target = activeSoftTarget(unit)
+        return target and target.attackable == true
+    end
     UnitIsInInteractRange = function(unit) local target = activeSoftTarget(unit); return target and target.inRange end
     UnitName = function(unit) local target = activeSoftTarget(unit); return target and target.name end
     C_NamePlate = { GetNamePlateForUnit = function(unit) return activeSoftTarget(unit) and softPlate end }
@@ -161,7 +168,13 @@ do
         locked = false
         event("PLAYER_REGEN_ENABLED")
 
-        softTarget = { name = "Friendly NPC" }
+        softTarget = { name = "Vendor", cursor = "Buy", inRange = true }
+        event("PLAYER_SOFT_INTERACT_CHANGED")
+        sparklesTicker()
+        assert(not sparklesFrame.shown and cvars.SoftTargetInteract == "3",
+            "targeting a vendor must leave the Interact Key enabled")
+
+        softTarget = { name = "Friendly player", player = true }
         event("PLAYER_SOFT_INTERACT_CHANGED")
         assert(not sparklesFrame.shown and cvars.SoftTargetInteract == "0")
         softTarget = { object = true, name = "Quest Crate", quest = true, cursor = "Interact", inRange = true }
