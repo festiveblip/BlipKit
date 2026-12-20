@@ -176,7 +176,12 @@ local function general(page)
     paragraph(page, "Applies to Gear Upgrades and TSM Markers without disabling their modules.", 89)
     checkbox(page, "Show the BlipKit minimap button", 0, 123, function() return not options.hide end, function(show)
         options.hide = not show
-        if show then minimap:Show(addonName) else minimap:Hide(addonName) end
+        if show then
+            -- Keep any anchor set by a minimap button collector.
+            minimap:GetMinimapButton(addonName):Show()
+        else
+            minimap:Hide(addonName)
+        end
     end)
     place(button(page, "Reset button position", 156, function()
         options.minimapPos = defaultMinimapPos
