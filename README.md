@@ -8,7 +8,7 @@ In WoWUp, choose **Install from URL** and enter `https://github.com/festiveblip/
 
 ## Modules and commands
 
-All modules are enabled by default. Run `/bk modules` to list them and `/bk enable <module>` or `/bk disable <module>` to change one: `gear` (Gear Upgrades), `tsm` (TSM Markers), or `dungeons` (Dungeon Browser). Choices are saved per character. The browser can still compare against owned gear when gear badges are disabled. Every `/bk` command also works with `/blip`.
+All modules are enabled by default. Run `/bk modules` to list them and `/bk enable <module>` or `/bk disable <module>` to change one: `gear` (Gear Upgrades), `tsm` (TSM Markers), `dungeons` (Dungeon Browser), or `dialogkey` (DialogKey). Choices are saved per character. The browser can still compare against owned gear when gear badges are disabled. Every `/bk` command also works with `/blip`.
 
 - `/bk toggle` (or just `/bk`) suspends or resumes both kinds of markers and their tooltip lines without changing individual module settings. It does not disable the Dungeon Browser.
 - `/bk refresh` rescores with current weights and the latest accessible bank contents, and refreshes TSM prices. Closing the bank retains the last scanned contents; reopen it after bank changes made on another character.
@@ -38,6 +38,12 @@ Use `/bk dungeons` (or `/bk dg`) and select a dungeon or raid to see upgrades gr
 The browser combines FLB's named dungeon/raid drop sources for known item IDs with confirmed Forever drops from the bundled ForeverDB loot snapshot, including explicitly identified instance trash. It does not assume Classic drop tables or list unconfirmed clues, so an instance with incomplete source data may omit drops.
 
 The selector has separate **Dungeons** and **Raids** sections, each sorted by minimum then maximum level. Dire Maul, Stratholme, Blackrock Spire, and Scarlet Monastery have separate wing entries. Boss and rare drops appear in their wing; instance-wide trash is listed under each wing. Ranges come from ForeverDB's loot and wing data, with missing instance ranges filled from FLB's Forever instance data.
+
+## DialogKey
+
+Press Space to use the primary button on a quest or confirmation dialog, or to choose the first gossip option. Press 1–9 to choose an NPC dialog entry or to select a quest reward without turning in the quest. DialogKey leaves keys alone while typing, in combat, or when the dialog has no usable action for that key.
+
+Use `/bk dialogkey` to see your settings, `/bk dialogkey key F8` to change the primary key (or `key off` to turn it off), and `/bk dialogkey numberkeys` to toggle numeric choices.
 
 ## Scoring
 

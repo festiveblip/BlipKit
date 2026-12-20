@@ -1,13 +1,21 @@
 local ns, scripts, registered = {}, {}, {}
 local timers, worn, bags = {}, {}, { [0] = {}, [6] = {} }
 local playerBank, overlay
+local keyboard, combat, keyboardFocus, modifier
 
 CreateFrame = function()
-    return {
+    local frame = {
         RegisterEvent = function(_, event) registered[event] = true end,
         SetScript = function(_, event, callback) scripts[event] = callback end,
+        SetShown = function(self, show) self.shown = show end,
     }
+    function frame:EnableKeyboard(enabled) if enabled then keyboard = self end end
+    function frame:SetPropagateKeyboardInput(propagate) self.propagate = propagate end
+    return frame
 end
+InCombatLockdown = function() return combat end
+GetCurrentKeyBoardFocus = function() return keyboardFocus end
+IsModifierKeyDown = function() return modifier end
 C_Timer = { After = function(_, callback) timers[#timers + 1] = callback end }
 Enum = { BagIndex = { Backpack = 0, CharacterBankTab_1 = 6 }, BankType = { Character = 0 } }
 C_Bank = {
@@ -157,6 +165,130 @@ SlashCmdList.BLIPKIT("dungeons Scholomance")
 assert(dungeonCommand == "Scholomance" and BlipKitDB.modules.dungeons.enabled)
 ns.Dungeons.toggle = toggleDungeons
 print("Mock runtime: slash aliases, module defaults, saved configuration and independent toggles passed")
+
+do
+    local lastAction
+    local function dialogButton(name, parent, kind, id)
+        local frame = { shown = true, enabled = true, type = kind }
+        function frame:IsVisible() return self.shown and (not parent or parent:IsVisible()) end
+        function frame:IsEnabled() return self.enabled end
+        function frame:IsProtected() return self.protected end
+        function frame:GetID() return id end
+        function frame:Click() lastAction = name end
+        return frame
+    end
+    local function key(name, expected)
+        lastAction = nil
+        if keyboard.shown then
+            scripts.OnKeyDown(keyboard, name)
+            assert(keyboard.propagate == (expected == nil), name)
+        end
+        assert(lastAction == expected, name)
+    end
+    assert(ns.IsEnabled("dialogkey") and keyboard.shown)
+    key("SPACE")
+    QuestFrame = dialogButton("quest")
+    QuestFrameAcceptButton = dialogButton("accept", QuestFrame)
+    QuestFrameCompleteButton = dialogButton("continue", QuestFrame)
+    QuestFrameCompleteQuestButton = dialogButton("complete", QuestFrame)
+    QuestFrameCompleteButton.shown, QuestFrameCompleteQuestButton.shown = false, false
+    key("SPACE", "accept")
+    keyboardFocus = {}
+    key("SPACE")
+    keyboardFocus, modifier = nil, true
+    key("SPACE")
+    modifier = nil
+
+    StaticPopup1 = dialogButton("popup")
+    StaticPopup1Button1 = dialogButton("confirm", StaticPopup1)
+    key("SPACE", "confirm")
+    StaticPopup1Button1.protected = true
+    key("SPACE")
+    StaticPopup1.shown = false
+    QuestFrameAcceptButton.shown, QuestFrameCompleteButton.shown = false, true
+    QuestFrameCompleteButton.enabled = false
+    key("SPACE")
+    QuestFrameCompleteButton.enabled = true
+    key("SPACE", "continue")
+
+    QuestFrameCompleteButton.shown, QuestFrameCompleteQuestButton.shown = false, true
+    QuestFrameRewardPanel = dialogButton("reward", QuestFrame)
+    local choices = 2
+    GetNumQuestChoices = function() return choices end
+    QuestInfoFrame = { rewardsFrame = { RewardButtons = {
+        dialogButton("guaranteed", QuestFrameRewardPanel, "reward", 1),
+        dialogButton("reward1", QuestFrameRewardPanel, "choice", 1),
+        dialogButton("reward2", QuestFrameRewardPanel, "choice", 2),
+    } } }
+    key("1", "reward1")
+    key("2", "reward2")
+    key("3")
+    key("SPACE", "complete")
+    choices = 1
+    key("1")
+    QuestFrameRewardPanel.shown, QuestFrameCompleteQuestButton.shown = false, false
+    QuestFrameGreetingPanel = dialogButton("greeting", QuestFrame)
+    QuestTitleButton1 = dialogButton("active", QuestFrameGreetingPanel)
+    QuestTitleButton2 = dialogButton("available", QuestFrameGreetingPanel)
+    key("2", "available")
+
+    QuestFrame.shown = false
+    GossipFrame = dialogButton("gossip")
+    GossipTitleButton1 = dialogButton("available", GossipFrame, "Available")
+    GossipTitleButton2 = dialogButton("spacer", GossipFrame)
+    GossipTitleButton2.shown = false
+    GossipTitleButton3 = dialogButton("option1", GossipFrame, "Gossip")
+    GossipTitleButton4 = dialogButton("option2", GossipFrame, "Gossip")
+    key("SPACE", "option1")
+    key("1", "available")
+    key("2", "option1")
+    key("3", "option2")
+    key("4")
+
+    GossipTitleButton1, GossipTitleButton2, GossipTitleButton3, GossipTitleButton4 = nil, nil, nil, nil
+    C_GossipInfo = {
+        GetAvailableQuests = function() return { { questID = 17 } } end,
+        GetActiveQuests = function() return { { questID = 21 } } end,
+        GetOptions = function() return { { gossipOptionID = 37 }, { gossipOptionID = 39, orderIndex = 7 } } end,
+        SelectAvailableQuest = function(id) lastAction = "available" .. id end,
+        SelectActiveQuest = function(id) lastAction = "active" .. id end,
+        SelectOption = function(id) lastAction = "option" .. id end,
+        SelectOptionByIndex = function(index) lastAction = "option index" .. index end,
+    }
+    key("SPACE", "option37")
+    key("1", "available17")
+    key("2", "active21")
+    key("3", "option37")
+    key("4", "option index7")
+
+    SlashCmdList.BLIPKIT("dialogkey key f8")
+    SlashCmdList.BLIPKIT("dialogkey numberkeys")
+    assert(BlipKitDB.modules.dialogkey.key == "F8" and not BlipKitDB.modules.dialogkey.numberKeys)
+    key("SPACE")
+    key("1")
+    key("F8", "option37")
+    combat = true
+    event("PLAYER_REGEN_DISABLED")
+    assert(not keyboard.shown)
+    key("F8")
+    combat = false
+    event("PLAYER_REGEN_ENABLED")
+    key("F8", "option37")
+    SlashCmdList.BLIPKIT("disable dialogkey")
+    assert(not keyboard.shown)
+    key("F8")
+    SlashCmdList.BLIPKIT("enable dialogkey")
+    key("F8", "option37")
+    SlashCmdList.BLIPKIT("dialogkey key off")
+    assert(not keyboard.shown and BlipKitDB.modules.dialogkey.key == false)
+    SlashCmdList.BLIPKIT("dialogkey numberkeys")
+    key("1", "available17")
+    SlashCmdList.BLIPKIT("dialogkey key space")
+    QuestFrame, QuestFrameAcceptButton, QuestFrameCompleteButton, QuestFrameCompleteQuestButton = nil, nil, nil, nil
+    QuestFrameRewardPanel, QuestFrameGreetingPanel, QuestTitleButton1, QuestTitleButton2 = nil, nil, nil, nil
+    QuestInfoFrame, GetNumQuestChoices, StaticPopup1, StaticPopup1Button1, GossipFrame, C_GossipInfo = nil, nil, nil, nil, nil, nil
+    print("Mock runtime: DialogKey quest, popup, gossip, input pass-through and settings passed")
+end
 
 playerBank = true
 event("BANKFRAME_OPENED")
