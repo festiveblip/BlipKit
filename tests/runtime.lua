@@ -1592,7 +1592,7 @@ end
 local function testKillIndicator()
     local globals = { "CreateFrame", "GetTime", "issecretvalue", "UnitCanAttack", "UnitIsEnemy", "UnitHealth",
         "UnitHealthMax", "UnitIsDeadOrGhost", "UnitGUID", "UnitName", "UnitPower", "C_Spell", "C_UnitAuras",
-        "C_NamePlate", "EllesmereNameplates_NS", "TargetFrame", "EllesmereUIUnitFrames_Target" }
+        "C_NamePlate", "EllesmereNameplates_NS", "TargetFrame", "EllesmereUIUnitFrames_Target", "GetModifiedClick" }
     local saved = {}
     for _, key in ipairs(globals) do saved[key] = _G[key] end
     local function frame(parent)
@@ -1658,8 +1658,8 @@ local function testKillIndicator()
     UnitHealth = function(unit) return units[unit].hp end
     UnitHealthMax = function(unit) return units[unit].max end
     UnitIsDeadOrGhost = function(unit) return units[unit].dead end
-    UnitGUID = function(unit) return units[unit] and units[unit].name end
-    UnitName = UnitGUID
+    UnitGUID = function(unit) return units[unit] and (units[unit].guid or units[unit].name) end
+    UnitName = function(unit) return units[unit] and units[unit].name end
     UnitPower = function() return 3 end
     local spells = {
         [8921] = { "Moonfire", "Burns for 12 Arcane damage and another 36 Arcane damage over 12 sec." },
@@ -1710,7 +1710,17 @@ local function testKillIndicator()
     end
     cast(8921, first, "party1")
     assert(#target.children == 0, "other players' casts are ignored")
+    local getCVarBool = C_CVar.GetCVarBool
+    local nativeMouseover = true
+    C_CVar.GetCVarBool = function(cvar) return cvar == "enableMouseoverCast" and nativeMouseover end
+    GetModifiedClick = function(click) if click == "MOUSEOVERCAST" then return "NONE" end end
+    units.mouseover = { name = first.name, guid = "other-hogger" }
     cast(8921, first)
+    assert(ns.KillIndicatorDots.total("mouseover", now) == 36 and #target.children == 0,
+        "native mouseover casts land on the mouseover GUID even if the hard target shares its name")
+    nativeMouseover = false
+    cast(8921, first)
+    C_CVar.GetCVarBool = getCVarBool
     local targetOverlay, plateOverlay = target.children[1], stock.children[2]
     local damage, current = projection(targetOverlay, 36, 80, 100, false)
     projection(plateOverlay, 36, 80, 100, false)

@@ -160,7 +160,18 @@ function Dots.sync(unit)
     targets[key] = next(updated) and updated or nil
 end
 
+local function nativeMouseoverCast()
+    local getCVar = C_CVar and C_CVar.GetCVarBool or GetCVarBool
+    return read(getCVar, "enableMouseoverCast")
+        and (read(GetModifiedClick, "MOUSEOVERCAST") == "NONE" or read(IsModifiedClick, "MOUSEOVERCAST"))
+end
+
 local function castTarget(name)
+    if nativeMouseoverCast() and read(UnitCanAttack, "player", "mouseover")
+        and not read(UnitIsDeadOrGhost, "mouseover")
+        and (not name or name == "" or read(UnitName, "mouseover") == name) then
+        return unitKey("mouseover"), "mouseover"
+    end
     if not name or name == "" then return unitKey("target"), "target" end
     for _, unit in ipairs({ "target", "mouseover", "focus", "softenemy" }) do
         if read(UnitName, unit) == name then return unitKey(unit), unit end
