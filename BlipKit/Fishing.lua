@@ -182,9 +182,19 @@ local function sameItem(a, b)
     return Items.ID(a) == Items.ID(b)
 end
 
+local function canUseItem(id)
+    if not id then return false end
+    if _G.C_PlayerInfo and _G.C_PlayerInfo.CanUseItem then
+        return _G.C_PlayerInfo.CanUseItem(id) ~= false
+    end
+    return true
+end
+
 local function equipIntoSlot(target, invSlot)
     local worn = GetInventoryItemLink("player", invSlot)
     if worn and sameItem(worn, target) then return true, false end
+    local id = type(target) == "number" and target or Items.ID(target)
+    if not canUseItem(id) then return false, false end
     local bag, bagSlot = findInBags(target)
     if not bag then return false, false end
     if _G.ClearCursor then _G.ClearCursor() end
@@ -230,7 +240,7 @@ local function detectAutoGear()
     local function consider(link, equipped)
         if not link then return end
         local id = Items.ID(link)
-        if not id then return end
+        if not id or (not equipped and not canUseItem(id)) then return end
         local pole, rank = isFishingPole(link)
         if pole and (rank > bestPoleRank or (rank == bestPoleRank and equipped)) then
             bestPole, bestPoleRank = link, rank

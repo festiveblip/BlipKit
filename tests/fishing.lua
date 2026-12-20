@@ -96,6 +96,9 @@ C_Item = {
     RequestLoadItemDataByID = function() end,
 }
 
+local unusableItems = {}
+C_PlayerInfo = { CanUseItem = function(id) return not unusableItems[id] end }
+
 C_Container = {
     GetContainerNumSlots = function(bag) return bags[bag] and 6 or 0 end,
     GetContainerItemInfo = function(bag, slot)
@@ -328,5 +331,14 @@ assert(worn[1] == "item:19972" and worn[16] == "item:19970")
 SlashCmdList.BLIPKIT("fishing off")
 assert(worn[1] == nil, "Expected previously empty head slot to be unequipped")
 assert(worn[16] == "item:6365", "Expected previously equipped pole to be restored")
+
+-- 9. Unusable stronger pole is skipped in favor of a usable carried pole.
+worn[16] = "item:20001"
+bags[0][1] = "item:6365"
+unusableItems[19970] = true
+SlashCmdList.BLIPKIT("fishing on")
+assert(worn[16] == "item:6365", "Expected usable Strong Fishing Pole when Arcanite is unusable")
+SlashCmdList.BLIPKIT("fishing off")
+unusableItems[19970] = nil
 
 print("Fishing module: all assertions passed")
