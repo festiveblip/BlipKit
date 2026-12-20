@@ -22,7 +22,10 @@ local function plateBar(unit)
     if not base or base:IsForbidden() then return end
     if _G.EllesmereUI then
         for _, child in ipairs({ base:GetChildren() }) do
-            if child.nameplate == base and child.health and child:IsShown() then return child.health end
+            if not isSecret(child) and child.nameplate == base and child.health then
+                local shown = child:IsShown()
+                if not isSecret(shown) and shown then return child.health end
+            end
         end
     end
     local frame = base.UnitFrame
@@ -32,14 +35,21 @@ end
 local function position(marker, bar)
     local fraction = settings.threshold / 100
     if bar:GetReverseFill() then fraction = 1 - fraction end
+    local vertical = bar:GetOrientation() == "VERTICAL"
+    local size
+    if vertical then size = bar:GetHeight() else size = bar:GetWidth() end
+    if isSecret(size) then
+        marker:Hide()
+        return
+    end
+    marker:Show()
     marker:ClearAllPoints()
-    if bar:GetOrientation() == "VERTICAL" then
-        local offset = bar:GetHeight() * fraction
+    local offset = size * fraction
+    if vertical then
         marker:SetHeight(2)
         marker:SetPoint("LEFT", bar, "BOTTOMLEFT", 0, offset)
         marker:SetPoint("RIGHT", bar, "BOTTOMRIGHT", 0, offset)
     else
-        local offset = bar:GetWidth() * fraction
         marker:SetWidth(2)
         marker:SetPoint("TOP", bar, "TOPLEFT", offset, 0)
         marker:SetPoint("BOTTOM", bar, "BOTTOMLEFT", offset, 0)
@@ -49,6 +59,7 @@ end
 local function getOverlay(bar)
     if overlays[bar] then return overlays[bar] end
     local overlay = CreateFrame("Frame", nil, bar)
+    overlay:Hide()
     overlay:SetAllPoints(bar)
     local highlight = overlay:CreateTexture(nil, "ARTWORK")
     highlight:SetAllPoints(overlay)
@@ -82,6 +93,27 @@ local function detach(unit)
     active[unit] = nil
 end
 
+local function setLayer(overlay, bar)
+    local strata, level = bar:GetFrameStrata(), bar:GetFrameLevel()
+    if isSecret(strata) then strata = "HIGH" end
+    local minimum = isSecret(level) and 50 or level + 1
+    for _, child in ipairs({ bar:GetChildren() }) do
+        if isSecret(child) then
+            minimum = math.max(minimum, 50)
+        elseif child ~= overlay then
+            local childStrata = child:GetFrameStrata()
+            if isSecret(childStrata) then
+                minimum = math.max(minimum, 50)
+            elseif childStrata == strata then
+                local childLevel = child:GetFrameLevel()
+                minimum = math.max(minimum, isSecret(childLevel) and 50 or childLevel + 1)
+            end
+        end
+    end
+    overlay:SetFrameStrata(strata)
+    overlay:SetFrameLevel(minimum)
+end
+
 local function refresh(unit)
     if not UnitCanAttack("player", unit) or not UnitIsEnemy("player", unit) then
         detach(unit)
@@ -100,22 +132,19 @@ local function refresh(unit)
         active[unit] = overlay
         overlay.unit = unit
     end
-    local strata, level = bar:GetFrameStrata(), bar:GetFrameLevel()
-    for _, child in ipairs({ bar:GetChildren() }) do
-        if child ~= overlay and child:GetFrameStrata() == strata then
-            level = math.max(level, child:GetFrameLevel())
-        end
-    end
-    overlay:SetFrameStrata(strata)
-    overlay:SetFrameLevel(level + 1)
+    setLayer(overlay, bar)
     position(overlay.marker, bar)
     updateHighlight(unit, overlay)
 end
 
+local function refreshSafely(unit)
+    if not pcall(refresh, unit) then detach(unit) end
+end
+
 local function refreshAll()
     if not ns.IsEnabled(id) then return end
-    refresh("target")
-    for unit in pairs(plates) do refresh(unit) end
+    refreshSafely("target")
+    for unit in pairs(plates) do refreshSafely(unit) end
 end
 
 local function schedule()

@@ -1176,6 +1176,24 @@ do
     event("UNIT_MAXHEALTH", "nameplate1")
     assert(plateOverlay.textures.ARTWORK.shown, "highlight returns once both values are readable")
 
+    local getStrata, getLevel = target.GetFrameStrata, target.GetFrameLevel
+    target.GetFrameStrata = function() return secret end
+    target.GetFrameLevel = function() return secret end
+    existingBarOverlay.GetFrameLevel = function() return secret end
+    event("PLAYER_TARGET_CHANGED")
+    assert(targetOverlay.shown and targetOverlay.strata == "HIGH" and targetOverlay.level == 50,
+        "secret parent layering uses safe fallback values")
+    assert(plateOverlay.shown and plateOverlay.strata == "MEDIUM" and plateOverlay.level == 50,
+        "secret child layering does not prevent drawing the tick")
+    existingBarOverlay.GetFrameLevel = getLevel
+    target.GetFrameStrata = getStrata
+    target.GetFrameLevel = function() error("bar became unavailable") end
+    assert(plateOverlay.level == 50)
+    event("PLAYER_TARGET_CHANGED")
+    assert(not targetOverlay.shown and plateOverlay.shown and plateOverlay.level == 8,
+        "an inaccessible target bar does not abort the nameplate refresh")
+    target.GetFrameLevel = getLevel
+
     SlashCmdList.BLIPKIT("killindicator 35")
     assert(settings.threshold == 35 and targetOverlay.textures.OVERLAY.points[1][4] == 35
         and targetOverlay.textures.ARTWORK.shown, "setting a threshold updates both bars without waiting for health")
@@ -1184,6 +1202,12 @@ do
     target:SetWidth(200)
     target.hooks.OnSizeChanged()
     assert(targetOverlay.textures.OVERLAY.points[1][4] == 70, "the marker follows a resized bar")
+    target:SetWidth(secret)
+    target.hooks.OnSizeChanged()
+    assert(not targetOverlay.textures.OVERLAY.shown, "secret dimensions hide the tick instead of aborting layout")
+    target:SetWidth(200)
+    target.hooks.OnSizeChanged()
+    assert(targetOverlay.textures.OVERLAY.shown, "the tick returns once its size is readable")
     units.target.health = 36
     event("UNIT_HEALTH", "target")
     assert(targetOverlay.shown and not targetOverlay.textures.ARTWORK.shown, "healing hides just the highlight")
@@ -1247,5 +1271,5 @@ do
     plate.forbidden = true
     event("NAME_PLATE_UNIT_ADDED", "nameplate2")
     assert(not euiPlateOverlay.shown, "forbidden plates are skipped")
-    print("Mock runtime: kill threshold, health and target changes, nameplate reuse, layering and independent toggles passed")
+    print("Mock runtime: kill threshold, secret health and layers, independent refreshes, nameplate reuse and toggles passed")
 end
