@@ -187,6 +187,7 @@ local function general(page)
         options.minimapPos = defaultMinimapPos
         local launcherButton = minimap:GetMinimapButton(addonName)
         if launcherButton and launcherButton:GetParent() == Minimap then
+            launcherButton:ClearAllPoints()
             minimap:SetButtonToPosition(launcherButton, options.minimapPos)
         end
     end), page, 0, 156)

@@ -62,8 +62,14 @@ minimap:GetScript("OnUpdate")(minimap)
 minimap:GetScript("OnDragStop")(minimap)
 GetCursorPosition = originalCursor
 assert(previousPosition ~= BlipKitDB.minimap.minimapPos and math.abs(BlipKitDB.minimap.minimapPos) < 0.001)
+minimap:ClearAllPoints()
+minimap:SetPoint("TOPLEFT", Minimap, "BOTTOMLEFT", 19, -6)
 control(window, "Reset button position"):Click()
 assert(BlipKitDB.minimap.minimapPos == previousPosition)
+local resetPoint, resetRelative, resetRelativePoint, resetX, resetY = minimap:GetPoint()
+assert(minimap:GetNumPoints() == 1 and resetPoint == originalPoint and resetRelative == originalRelative
+    and resetRelativePoint == originalRelativePoint and resetX == originalX and resetY == originalY,
+    "Reset must replace the collector's anchor with the default minimap anchor")
 window:Hide()
 minimap:Click("RightButton")
 assert(not window:IsShown())
