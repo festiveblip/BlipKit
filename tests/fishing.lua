@@ -169,8 +169,17 @@ ClearOverrideBindings = function()
     assert(not combat, "ClearOverrideBindings called during combat")
     overrides = {}
 end
-SetBinding = function(key, command) savedBindings[command] = key end
-GetBindingKey = function(command) return savedBindings[command] end
+SetBinding = function(key, command)
+    savedBindings[key] = command
+    return true
+end
+GetBindingKey = function(command)
+    local keys = {}
+    for key, action in pairs(savedBindings) do
+        if action == command then keys[#keys + 1] = key end
+    end
+    return table.unpack(keys)
+end
 GetCurrentBindingSet = function() return 1 end
 SaveBindings = function() end
 SlashCmdList = {}
@@ -297,8 +306,11 @@ assert(mhOrder and ohOrder and mhOrder < ohOrder, "Mainhand must be restored bef
 
 -- 7. Custom keybinds, custom gear save (enchanted gloves), togglekey, HUD toggle, and /bk disable teardown.
 SlashCmdList.BLIPKIT("fishing key MOUSEWHEELUP")
+SetBinding("F6", "BLIPKIT_FISHING_TOGGLE")
+SetBinding("F7", "BLIPKIT_FISHING_TOGGLE")
 SlashCmdList.BLIPKIT("fishing togglekey F8")
-assert(savedBindings.BLIPKIT_FISHING_TOGGLE == "F8")
+assert(savedBindings.F8 == "BLIPKIT_FISHING_TOGGLE")
+assert(not savedBindings.F6 and not savedBindings.F7, "Old toggle bindings must be removed")
 -- Equip enchanted fishing gloves + save slot 10, then swap back to normal gloves before activating.
 worn[10] = "item:20005"
 bags[1][1] = "item:20006"
@@ -360,12 +372,15 @@ unusableItems[19970] = nil
 SlashCmdList.BLIPKIT("fishing key F8")
 assert(BlipKitDB.modules.fishing.actionKey == "MOUSEWHEELUP", "Action key must not match toggle key")
 SlashCmdList.BLIPKIT("fishing togglekey MOUSEWHEELUP")
-assert(savedBindings.BLIPKIT_FISHING_TOGGLE == "F8", "Toggle key must not match action key")
-savedBindings.BLIPKIT_FISHING_TOGGLE = "MOUSEWHEELUP"
+assert(savedBindings.F8 == "BLIPKIT_FISHING_TOGGLE" and not savedBindings.MOUSEWHEELUP,
+    "Toggle key must not match action key")
+SetBinding("F8")
+SetBinding("MOUSEWHEELUP", "BLIPKIT_FISHING_TOGGLE")
 SlashCmdList.BLIPKIT("fishing on")
 assert(overrides.MOUSEWHEELUP == nil and hudText == "Fishing: Key conflict (MOUSEWHEELUP)")
 -- Rebinding the toggle away in Key Bindings fires UPDATE_BINDINGS and restores casting.
-savedBindings.BLIPKIT_FISHING_TOGGLE = "F8"
+SetBinding("MOUSEWHEELUP")
+SetBinding("F8", "BLIPKIT_FISHING_TOGGLE")
 fire("UPDATE_BINDINGS")
 assert(overrides.MOUSEWHEELUP and overrides.MOUSEWHEELUP.kind == "spell" and overrides.MOUSEWHEELUP.value == "Fishing")
 SlashCmdList.BLIPKIT("fishing off")

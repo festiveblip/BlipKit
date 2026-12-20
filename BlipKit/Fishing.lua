@@ -658,7 +658,15 @@ local function handleCommand(args)
             return
         end
         if _G.SetBinding then
-            _G.SetBinding(normalized, "BLIPKIT_FISHING_TOGGLE")
+            local action = "BLIPKIT_FISHING_TOGGLE"
+            local previous = _G.GetBindingKey and { _G.GetBindingKey(action) } or {}
+            if not _G.SetBinding(normalized, action) then
+                print("BlipKit Fishing: could not bind toggle key " .. normalized .. ".")
+                return
+            end
+            for _, key in ipairs(previous) do
+                if key ~= normalized then _G.SetBinding(key) end
+            end
             if _G.SaveBindings and _G.GetCurrentBindingSet then
                 _G.SaveBindings(_G.GetCurrentBindingSet())
             end
