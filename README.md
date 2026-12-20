@@ -8,7 +8,7 @@ In WoWUp, choose **Install from URL** and enter `https://github.com/festiveblip/
 
 ## Modules and commands
 
-All modules are enabled by default. Run `/bk modules` to list them and `/bk enable <module>` or `/bk disable <module>` to change one: `gear` (Gear Upgrades), `tsm` (TSM Markers), or `dungeons` (Dungeon Browser). Choices are saved per character. The browser can still compare against owned gear when gear badges are disabled. Every `/bk` command also works with `/blip`.
+All modules are enabled by default. Run `/bk modules` to list them and `/bk enable <module>` or `/bk disable <module>` to change one: `gear` (Gear Upgrades), `tsm` (TSM Markers), `dungeons` (Dungeon Browser), or `fishing` (Fishing). Choices are saved per character. The browser can still compare against owned gear when gear badges are disabled. Every `/bk` command also works with `/blip`.
 
 - `/bk toggle` (or just `/bk`) suspends or resumes both kinds of markers and their tooltip lines without changing individual module settings. It does not disable the Dungeon Browser.
 - `/bk refresh` rescores with current weights and the latest accessible bank contents, and refreshes TSM prices. Closing the bank retains the last scanned contents; reopen it after bank changes made on another character.
@@ -53,10 +53,18 @@ edlsh's ForeverBiS v3.10.0 does not publish rankings or a multi-spec tracking se
 
 This is an item-score comparison, not a simulator: it does not optimize full-set bonuses or stat caps, enchantment effects on ordinary items, or special effects absent from its dataset. It does not reproduce all of ForeverBiS's source and pick logic. Bank items that cannot currently be read or equipped cannot be reliably ranked; first visit the bank and refresh if the client is still loading item data.
 
+## Fishing
+
+Two-keybind, Angleur-style one-button fishing:
+
+- **Toggle keybind:** bind **Toggle Fishing Mode** under **Key Bindings -> AddOns -> BlipKit** (or run `/bk fishing togglekey <KEY>` or `/bk fishing`). Turning Fishing Mode on swaps in your best fishing pole and fishing gear (saving both main hand and off-hand), enables Soft Target Interact CVars (`SoftTargetInteract`, `SoftTargetInteractArc`, `SoftTargetInteractRange`) and auto-loot, and activates the one-button action override. Turning it off releases the override, restores CVars, and re-equips your previous gear.
+- **Cast / Catch keybind:** defaults to `MOUSEWHEELDOWN` (change with `/bk fishing key <KEY>`, supporting mouse wheel and modifiers). While Fishing Mode is on, the key casts Fishing when idle and switches to `INTERACTTARGET` while channeling to reel in the bobber, pausing automatically while mounted, shapeshifted into Travel/Aquatic/Flight form, swimming, dead, or in combat.
+- **Custom fishing gear:** auto-detects carried fishing poles (including WoW: Forever poles) and known fishing hats/boots by default. Use `/bk fishing save [slots]` (e.g. `/bk fishing save head hands feet`) to include enchanted items, `/bk fishing clear` to return to auto-detect, `/bk fishing hud` to toggle the draggable status badge, and `/bk fishing status` to inspect current bindings.
+
 ## Development
 
 Add a Lua file to `BlipKit/BlipKit.toc` and call `ns.RegisterModule(id, { name = "…", init = …, setEnabled = …, commands = … })` to add a module. The core owns slash dispatch and persistence; `init(settings)` can initialize defaults and `setEnabled(enabled)` can update UI immediately. Modules can subscribe through `ns.OnEvent` and `ns.OnRefresh`, and use `ns.IsEnabled(id)` to gate their work.
 
-Run `lua tests/rules.lua` and `lua tests/runtime.lua` from the repo root.
+Run `lua tests/rules.lua`, `lua tests/runtime.lua`, and `lua tests/fishing.lua` from the repo root.
 
 **Data from ForeverDB.net (https://foreverdb.net)** — pinned to edlsh's v3.10.0 bundled snapshot, client build 1.60.1.71346, ForeverDB data version 2026-12-11.9e8e42fc, ForeverDB Helper 1.11.0. `Data/Gear.lua`, `Data/GearSources.lua`, `Data/Loot.lua`, and `Data/HelperGear.lua` (upstream Helper/Gear.lua) are shipped unchanged. See `Data/LICENSE.txt`, `Data/NOTICE.txt`, and `Data/COPYING.txt` for GPL-3.0 and attribution terms. BlipKit source is distributed under GPL-3.0.
