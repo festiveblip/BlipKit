@@ -23,6 +23,8 @@ do
             SetAllPoints = function() end,
             SetSize = function() end,
             SetTexture = function() end,
+            SetTexCoord = function() end,
+            SetColorTexture = function() end,
             SetBlendMode = function() end,
             SetVertexColor = function(self, ...) self.color = { ... } end,
             SetText = function(self, text) self.text = text end,

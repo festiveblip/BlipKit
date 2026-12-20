@@ -3,7 +3,7 @@ local settings, bar, menu, shield, active, dragging, loggedIn
 local slots, choices, queued = {}, {}, {}
 local bagNames = { "Backpack", "Bag_1", "Bag_2", "Bag_3", "Bag_4", "ReagentBag" }
 local defaults = { point = "CENTER", x = 0, y = -150, locked = false, vertical = true, shown = true }
-local size, gap, columns = 36, 4, 6
+local size, gap, padding, columns = 36, 4, 4, 6
 
 local function visible()
     return ns.IsEnabled("trinkets") and settings.shown
@@ -114,14 +114,35 @@ local function leave(button)
     end)
 end
 
+local function blackBackground(frame, alpha)
+    local background = frame:CreateTexture(nil, "BACKGROUND")
+    background:SetAllPoints()
+    background:SetColorTexture(0, 0, 0, alpha)
+end
+
+local function croppedIcon(frame, layer)
+    local icon = frame:CreateTexture(nil, layer)
+    icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+    return icon
+end
+
+local function inset(region, button)
+    region:SetPoint("TOPLEFT", button, "TOPLEFT", 1, -1)
+    region:SetPoint("BOTTOMRIGHT", button, "BOTTOMRIGHT", -1, 1)
+end
+
 local function makeButton(parent, template)
     local button = CreateFrame("Button", nil, parent, template)
     button:SetSize(size, size)
-    button.icon = button:CreateTexture(nil, "ARTWORK")
-    button.icon:SetAllPoints()
-    button:SetHighlightTexture("Interface\\Buttons\\ButtonHilight-Square", "ADD")
+    blackBackground(button, 1)
+    button.icon = croppedIcon(button, "ARTWORK")
+    inset(button.icon, button)
+    local highlight = button:CreateTexture(nil, "HIGHLIGHT")
+    highlight:SetColorTexture(1, 1, 1, 0.18)
+    inset(highlight, button)
+    button:SetHighlightTexture(highlight)
     button.cooldown = CreateFrame("Cooldown", nil, button, "CooldownFrameTemplate")
-    button.cooldown:SetAllPoints()
+    inset(button.cooldown, button)
     button:SetScript("OnLeave", leave)
     return button
 end
@@ -158,8 +179,8 @@ local function refreshMenu()
         if button.entry then hideTooltip(button) end
         button.entry = entry
         button.icon:SetTexture(entry.icon)
-        button:SetPoint("TOPLEFT", menu, "TOPLEFT", gap + (i - 1) % columns * (size + gap),
-            -gap - math.floor((i - 1) / columns) * (size + gap))
+        button:SetPoint("TOPLEFT", menu, "TOPLEFT", padding + (i - 1) % columns * (size + gap),
+            -padding - math.floor((i - 1) / columns) * (size + gap))
         button:Show()
     end
     for i = #entries + 1, #choices do
@@ -169,8 +190,8 @@ local function refreshMenu()
         button:Hide()
     end
     menu.empty:SetShown(#entries == 0)
-    menu:SetSize(#entries == 0 and 108 or gap + math.min(#entries, columns) * (size + gap),
-        gap + math.max(1, math.ceil(#entries / columns)) * (size + gap))
+    menu:SetSize(#entries == 0 and 108 or padding * 2 - gap + math.min(#entries, columns) * (size + gap),
+        padding * 2 - gap + math.max(1, math.ceil(#entries / columns)) * (size + gap))
     refreshCooldowns()
 end
 
@@ -207,9 +228,10 @@ local function layout()
     bar:SetPoint(settings.point, UIParent, settings.point, settings.x, settings.y)
     slots[2].vertical = settings.vertical
     slots[2]:ClearAllPoints()
-    slots[2]:SetPoint("TOPLEFT", bar, "TOPLEFT", settings.vertical and 0 or size + gap,
+    slots[2]:SetPoint("TOPLEFT", slots[1], "TOPLEFT", settings.vertical and 0 or size + gap,
         settings.vertical and -(size + gap) or 0)
-    bar:SetSize(settings.vertical and size or size * 2 + gap, settings.vertical and size * 2 + gap or size)
+    local short, long = size + padding * 2, size * 2 + gap + padding * 2
+    bar:SetSize(settings.vertical and short or long, settings.vertical and long or short)
 end
 
 local function stopDrag()
@@ -231,17 +253,17 @@ local function makeBar()
     bar = CreateFrame("Frame", nil, UIParent)
     bar:SetMovable(true)
     bar:SetClampedToScreen(true)
+    blackBackground(bar, 0.92)
     shield = CreateFrame("Frame", nil, UIParent)
     shield:SetAllPoints(bar)
     shield:SetFrameStrata("HIGH")
     shield:EnableMouse(true)
     shield:Hide()
 
-    menu = CreateFrame("Frame", nil, UIParent, "BackdropTemplate")
+    menu = CreateFrame("Frame", nil, UIParent)
     menu:SetFrameStrata("DIALOG")
     menu:SetClampedToScreen(true)
-    menu:SetBackdrop({ bgFile = "Interface\\Buttons\\WHITE8X8" })
-    menu:SetBackdropColor(0.08, 0.08, 0.08, 0.95)
+    blackBackground(menu, 0.92)
     menu:EnableMouse(true)
     menu:SetScript("OnLeave", leave)
     menu.empty = menu:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
@@ -268,9 +290,9 @@ local function makeBar()
         local badgeFrame = CreateFrame("Frame", nil, button)
         badgeFrame:SetAllPoints()
         badgeFrame:SetFrameLevel(button.cooldown:GetFrameLevel() + 1)
-        button.badge = badgeFrame:CreateTexture(nil, "OVERLAY")
+        button.badge = croppedIcon(badgeFrame, "OVERLAY")
         button.badge:SetSize(15, 15)
-        button.badge:SetPoint("TOPRIGHT", button)
+        button.badge:SetPoint("TOPRIGHT", button, "TOPRIGHT", -2, -2)
 
         button:SetScript("OnEnter", function(self)
             if not visible() or dragging then return end
@@ -293,7 +315,7 @@ local function makeBar()
             end
         end)
     end
-    slots[1]:SetPoint("TOPLEFT", bar)
+    slots[1]:SetPoint("TOPLEFT", bar, "TOPLEFT", padding, -padding)
     layout()
 end
 

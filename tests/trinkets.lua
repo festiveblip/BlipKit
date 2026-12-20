@@ -9,7 +9,7 @@ print = function(message) messages[#messages + 1] = message end
 local function noop() end
 local methods = {
     EnableMouse = noop, RegisterForDrag = noop, SetMovable = noop, SetClampedToScreen = noop,
-    SetBackdrop = noop, SetBackdropColor = noop, SetHighlightTexture = noop, SetAllPoints = noop,
+    SetAllPoints = noop,
     GetCenter = function() return 200, 200 end,
     GetFrameLevel = function() return 1 end,
 }
@@ -18,7 +18,10 @@ function methods:RegisterForClicks(...) self.clicks = { ... } end
 function methods:SetScript(event, handler) self.scripts[event] = handler end
 methods.HookScript = methods.SetScript
 function methods:SetAttribute(key, value) self.attributes[key] = value end
-function methods:SetPoint(...) self.point = { ... } end
+function methods:SetPoint(...)
+    local point = { ... }
+    self.point, self.points[point[1]] = point, point
+end
 function methods:GetPoint() return unpack(self.point) end
 function methods:ClearAllPoints() self.point = nil end
 function methods:SetSize(width, height) self.width, self.height = width, height end
@@ -33,15 +36,24 @@ function methods:SetAlpha(alpha) self.alpha = alpha end
 function methods:SetFrameStrata(strata) self.strata = strata end
 function methods:SetFrameLevel(level) self.level = level end
 function methods:SetTexture(icon) self.texture = icon end
+function methods:SetTexCoord(...) self.coords = { ... } end
+function methods:SetColorTexture(...) self.color = { ... } end
+function methods:SetHighlightTexture(texture) self.highlight = texture end
 function methods:SetText(text) self.text = text end
 function methods:SetCooldown(start, duration) self.start, self.duration = start, duration end
 function methods:StartMoving() self.moving = true end
 function methods:StopMovingOrSizing() self.moving = false end
 function methods:IsMouseOver() return self.hover end
 local function object()
-    return setmetatable({ attributes = {}, scripts = {}, events = {}, shown = true }, { __index = methods })
+    return setmetatable({ attributes = {}, scripts = {}, events = {}, points = {}, textures = {}, shown = true },
+        { __index = methods })
 end
-methods.CreateTexture, methods.CreateFontString = object, object
+function methods:CreateTexture(_, layer)
+    local texture = object()
+    self.textures[layer] = texture
+    return texture
+end
+methods.CreateFontString = object
 
 UIParent = object()
 CreateFrame = function(kind, _, parent, template)
@@ -129,7 +141,7 @@ local top, bottom, menu, shield
 for _, frame in ipairs(frames) do
     if frame.attributes.item1 == "13" then top = frame end
     if frame.attributes.item1 == "14" then bottom = frame end
-    if frame.template == "BackdropTemplate" then menu = frame end
+    if frame.strata == "DIALOG" then menu = frame end
     if frame.strata == "HIGH" then shield = frame end
 end
 local bar = top.parent
@@ -137,6 +149,25 @@ assert(top.template == "SecureActionButtonTemplate" and bottom.template == top.t
 assert(top.attributes.type1 == "item" and bottom.attributes.type1 == "item")
 assert(bar.point[1] == "BOTTOM" and bar.point[4] == 30 and bar.point[5] == 40)
 assert(top.icon.texture == 1201 and top.cooldown.start == 10 and top.cooldown.duration == 201)
+local function assertCropped(icon)
+    assert(icon.coords[1] == 0.08 and icon.coords[2] == 0.92
+        and icon.coords[3] == 0.08 and icon.coords[4] == 0.92)
+end
+local function assertFlatButton(button)
+    assertCropped(button.icon)
+    assert(table.concat(button.textures.BACKGROUND.color, ",") == "0,0,0,1")
+    assert(table.concat(button.highlight.color, ",") == "1,1,1,0.18")
+    for _, region in ipairs({ button.icon, button.cooldown, button.highlight }) do
+        assert(region.points.TOPLEFT[4] == 1 and region.points.TOPLEFT[5] == -1)
+        assert(region.points.BOTTOMRIGHT[4] == -1 and region.points.BOTTOMRIGHT[5] == 1)
+    end
+end
+assertFlatButton(top)
+assertFlatButton(bottom)
+assertCropped(top.badge)
+assertCropped(bottom.badge)
+assert(table.concat(bar.textures.BACKGROUND.color, ",") == "0,0,0,0.92")
+assert(top.point[4] == 4 and top.point[5] == -4 and bar.width == 44 and bar.height == 84)
 assert(bottom.point[4] == 0 and bottom.point[5] < 0)
 slash("trinkets lock")
 runScript(top, "OnDragStart")
@@ -177,6 +208,10 @@ runScript(top, "OnEnter")
 assert(menu.shown and GameTooltip.item == 201)
 local items = choices()
 assert(#items == 2 and items[1].icon.texture == 1101 and items[2].icon.texture == 1103, "exclude helm and bank")
+assertFlatButton(items[1])
+assertFlatButton(items[2])
+assert(table.concat(menu.textures.BACKGROUND.color, ",") == "0,0,0,0.92")
+assert(items[1].point[4] == 4 and items[2].point[4] == 44 and menu.width == 84 and menu.height == 44)
 assert(items[1].cooldown.start == 20 and items[1].cooldown.duration == 101)
 runScript(items[2], "OnEnter")
 assert(GameTooltip.item == 103)
