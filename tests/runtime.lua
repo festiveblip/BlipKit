@@ -1,14 +1,185 @@
 local ns, scripts, registered = {}, {}, {}
 local timers, worn, bags = {}, {}, { [0] = {}, [6] = {} }
 local playerBank, overlay
-
-CreateFrame = function()
-    return {
-        RegisterEvent = function(_, event) registered[event] = true end,
-        SetScript = function(_, event, callback) scripts[event] = callback end,
+local testSparkles
+do
+    local sparklesFrame, sparklesTicker, sparklesLoginRetry, sparklesReapply
+    local questCVar = "outlineModeShowLootEffectWhenDisabled"
+    local cvars = {
+        [questCVar] = "0", SoftTargetInteract = "0", SoftTargetNameplateInteract = "0",
+        SoftTargetIconGameObject = "0", SoftTargetIconInteract = "0", SoftTargetInteractRange = "10",
+        SoftTargetInteractArc = "0", SoftTargetInteractOnlyInRange = "1",
     }
+    local locked, softTarget, position, blockedWrites = false, nil, 0, 0
+    local icon = {}
+    local softPlate = { UnitFrame = { SoftTargetFrame = { Icon = icon } } }
+
+    local function region()
+        return {
+            ClearAllPoints = function() end,
+            SetPoint = function(self, point, parent, relative, x, y) self.point = { point, parent, relative, x, y } end,
+            SetSize = function() end,
+            SetTexture = function() end,
+            SetBlendMode = function() end,
+            SetVertexColor = function(self, ...) self.color = { ... } end,
+            SetText = function(self, text) self.text = text end,
+            SetShown = function(self, visible) self.shown = visible end,
+        }
+    end
+
+    CreateFrame = function(_, _, parent)
+        if parent and parent == UIParent then
+            local frame = region()
+            frame.glints = {}
+            function frame:SetFrameStrata() end
+            function frame:SetScript(name, callback) self[name] = callback end
+            function frame:CreateFontString() self.label = region(); return self.label end
+            function frame:CreateTexture()
+                local glint = region()
+                self.glints[#self.glints + 1] = glint
+                return glint
+            end
+            function frame:Show() self.shown = true end
+            function frame:Hide() self.shown = false end
+            sparklesFrame = frame
+            return frame
+        end
+        return {
+            RegisterEvent = function(_, event) registered[event] = true end,
+            SetScript = function(_, event, callback) scripts[event] = callback end,
+        }
+    end
+    C_Timer = {
+        After = function(delay, callback)
+            if delay == 5 then sparklesLoginRetry = callback else timers[#timers + 1] = callback end
+        end,
+        NewTimer = function(delay, callback)
+            assert(delay == 1)
+            sparklesReapply = { run = callback, Cancel = function(self) self.cancelled = true end }
+            return sparklesReapply
+        end,
+        NewTicker = function(delay, callback)
+            assert(delay > 0)
+            sparklesTicker = callback
+        end,
+    }
+    C_CVar = {
+        GetCVar = function(name) return cvars[name] end,
+        SetCVar = function(name, value)
+            if locked then blockedWrites = blockedWrites + 1; return end
+            cvars[name] = value
+            scripts.OnEvent(nil, "CVAR_UPDATE", name, value)
+        end,
+    }
+    InCombatLockdown = function() return locked end
+    GetTime = function() return 0 end
+    UnitPosition = function() return position, 0 end
+    local function activeSoftTarget(unit)
+        assert(unit == "softinteract")
+        return cvars.SoftTargetInteract == "3" and softTarget
+    end
+    UnitIsGameObject = function(unit) local target = activeSoftTarget(unit); return target and target.object == true end
+    UnitExists = function(unit) local target = activeSoftTarget(unit); return target and not target.object end
+    UnitIsDead = function(unit) local target = activeSoftTarget(unit); return target and target.dead == true end
+    UnitIsInInteractRange = function(unit) local target = activeSoftTarget(unit); return target and target.inRange end
+    UnitName = function(unit) local target = activeSoftTarget(unit); return target and target.name end
+    C_NamePlate = { GetNamePlateForUnit = function(unit) return activeSoftTarget(unit) and softPlate end }
+    C_QuestLog = { UnitIsRelatedToActiveQuest = function(unit)
+        local target = activeSoftTarget(unit)
+        return target and target.quest
+    end }
+    UIParent = { CreateTexture = function()
+        return { Hide = function() end, GetTexture = function(self) return self.cursor end }
+    end }
+    SetUnitCursorTexture = function(texture, unit)
+        local target = activeSoftTarget(unit)
+        texture.cursor = target and target.cursor
+        return texture.cursor ~= nil
+    end
+    function testSparkles(event)
+        assert(cvars[questCVar] == "1" and cvars.SoftTargetInteract == "3")
+        assert(cvars.SoftTargetIconGameObject == "1" and cvars.SoftTargetIconInteract == "1"
+            and cvars.SoftTargetInteractRange == "60" and cvars.SoftTargetInteractArc == "2"
+            and cvars.SoftTargetInteractOnlyInRange == "0")
+        cvars[questCVar] = "0"
+        sparklesLoginRetry()
+        assert(cvars[questCVar] == "1", "late login settings are reset")
+        cvars[questCVar], cvars.SoftTargetIconGameObject = "0", "0"
+        event("CVAR_UPDATE", "GRAPHICSQUALITY")
+        assert(cvars[questCVar] == "0")
+        local presetTimer = sparklesReapply
+        event("CVAR_UPDATE", "raidGraphicsQuality")
+        assert(presetTimer.cancelled and sparklesReapply ~= presetTimer)
+        sparklesReapply.run()
+        assert(cvars[questCVar] == "1" and cvars.SoftTargetIconGameObject == "1")
+
+        softTarget = { object = true, name = "Peacebloom", cursor = "Cursor_Crosshair_GatherHerbs_64", inRange = false }
+        event("PLAYER_SOFT_INTERACT_CHANGED")
+        local glint = sparklesFrame.glints[1]
+        assert(cvars.SoftTargetNameplateInteract == "1" and sparklesFrame.shown
+            and sparklesFrame.point[2] == softPlate and sparklesFrame.label.point[2] == icon
+            and sparklesFrame.label.text == "Peacebloom" and glint.shown)
+        assert(glint.color[2] > glint.color[1] and glint.color[4] < 0.30)
+        softTarget.inRange = true
+        sparklesTicker()
+        assert(glint.color[4] > 0.30, "an in-range herb glows brighter")
+        local before = glint.point[4]
+        sparklesFrame:OnUpdate(0.25)
+        assert(glint.point[4] ~= before, "glints animate")
+        softTarget.cursor = "Cursor_Crosshair_UnableMine_64"
+        softTarget.name = "Copper Vein"
+        event("PLAYER_SOFT_INTERACT_CHANGED")
+        assert(glint.color[1] == glint.color[2] and glint.color[2] == glint.color[3], "blocked ore is grey")
+        softTarget.cursor = "Mine"
+        sparklesTicker()
+        assert(glint.color[1] > glint.color[2] and sparklesFrame.label.text == "Copper Vein")
+
+        local originalPrint = print
+        print = function() end
+        SlashCmdList.BLIPKIT("disable sparkles")
+        SlashCmdList.BLIPKIT("enable sparkles")
+        SlashCmdList.BLIPKIT("toggle")
+        assert(not ns.MarkersEnabled() and not ns.IsEnabled("sparkles") and not BlipKitDB.modules.sparkles)
+        assert(cvars[questCVar] == "1" and cvars.SoftTargetInteract == "3" and sparklesFrame.shown)
+        SlashCmdList.BLIPKIT("toggle")
+        print = originalPrint
+
+        event("PLAYER_REGEN_DISABLED")
+        assert(not sparklesFrame.shown and cvars.SoftTargetInteract == "0", "pause if the combat event is still writable")
+        locked, cvars[questCVar], cvars.SoftTargetIconGameObject = true, "0", "0"
+        event("CVAR_UPDATE", questCVar)
+        sparklesReapply.run()
+        assert(cvars[questCVar] == "0" and cvars.SoftTargetIconGameObject == "0" and blockedWrites == 0)
+        locked = false
+        event("PLAYER_REGEN_ENABLED")
+        assert(cvars[questCVar] == "1" and cvars.SoftTargetIconGameObject == "1"
+            and cvars.SoftTargetInteract == "3" and sparklesFrame.shown)
+        locked = true
+        event("PLAYER_REGEN_DISABLED")
+        assert(not sparklesFrame.shown and cvars.SoftTargetInteract == "3" and blockedWrites == 0,
+            "lockdown forbids even the pause write")
+        locked = false
+        event("PLAYER_REGEN_ENABLED")
+
+        softTarget = { name = "Friendly NPC" }
+        event("PLAYER_SOFT_INTERACT_CHANGED")
+        assert(not sparklesFrame.shown and cvars.SoftTargetInteract == "0")
+        softTarget = { object = true, name = "Quest Crate", quest = true, cursor = "Interact", inRange = true }
+        sparklesTicker()
+        assert(cvars.SoftTargetInteract == "0", "soft targeting stays paused until the player moves")
+        position = 4
+        sparklesTicker()
+        sparklesTicker()
+        assert(sparklesFrame.shown and sparklesFrame.label.text == "Quest Crate" and glint.shown)
+        softTarget = { object = true, name = "Door", cursor = "Interact", inRange = true }
+        event("PLAYER_SOFT_INTERACT_CHANGED")
+        assert(sparklesFrame.shown and sparklesFrame.label.text == "Door" and not glint.shown)
+        softTarget = nil
+        event("PLAYER_SOFT_INTERACT_CHANGED")
+        assert(not sparklesFrame.shown and cvars.SoftTargetNameplateInteract == "0")
+        print("Mock runtime: forced Sparkles CVars, combat deferral, command independence, glints, and labels passed")
+    end
 end
-C_Timer = { After = function(_, callback) timers[#timers + 1] = callback end }
 Enum = { BagIndex = { Backpack = 0, CharacterBankTab_1 = 6 }, BankType = { Character = 0 } }
 C_Bank = {
     CanViewBank = function() return playerBank end,
@@ -157,6 +328,8 @@ SlashCmdList.BLIPKIT("dungeons Scholomance")
 assert(dungeonCommand == "Scholomance" and BlipKitDB.modules.dungeons.enabled)
 ns.Dungeons.toggle = toggleDungeons
 print("Mock runtime: slash aliases, module defaults, saved configuration and independent toggles passed")
+
+testSparkles(event)
 
 playerBank = true
 event("BANKFRAME_OPENED")

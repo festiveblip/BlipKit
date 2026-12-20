@@ -15,6 +15,14 @@ All modules are enabled by default. Run `/bk modules` to list them and `/bk enab
 - `/bk status` shows the version, marker state, and scoring provider for each spec.
 - `/bk debug <item link>` shows the item's scores and competing owned items, plus TSM group, expiration count, limits, and watch diagnostics, even for non-gear items. Open the bag or bank containing the item first to include the button's binding status.
 
+## Sparkles
+
+Sparkles is always on and is not affected by `/bk toggle` or module commands. It keeps the native quest-loot sparkle setting on after graphics changes without changing your outline mode. As you approach an interactable object, the game picks one nearby interaction target. Sparkles keeps its native interaction icon and adds the object's name above it; herbs, ore and quest objects also get green, copper and gold glints. The glints dim out of reach and turn grey when the game reports an in-range object you can't use.
+
+Sparkles forces the client interaction-targeting settings it needs. Its custom effects are suspended in combat. It pauses soft targeting around living units and when entering combat if the client still allows the change; it never writes settings during combat lockdown. It doesn't reveal distant nodes or interact for you. Disable the standalone sparkle addons to avoid conflicting settings or duplicate glints.
+
+Inspired by [Forever Loot Sparkles](https://github.com/svengabr/ForeverLootSparkles) by conoar (GPL-3.0) and [Forever Loot Sparkles: Herbs & Ores](https://github.com/N3zr0k/ForeverLootSparkles_Coloring) by N3zr0k (GPL-3.0-or-later). Neither is required.
+
 ## Markers
 
 - **Spec icons along the bottom:** a bag or bank item gets a Starfall icon for Balance, a Cat Form icon for Feral Cat, and a Bear Form icon for Feral Bear. Hover to see the matching specs. Forever Leveling BiS supplies the verdict when installed; otherwise, the addon compares equipped gear, bags, and cached bank itself. It never equips, moves, or sells anything.
