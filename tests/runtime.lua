@@ -362,6 +362,11 @@ worn[1], bags[0][1], bags[6][1], bags[0][2] = 900001, 900002, 900003, 900004
 event("ADDON_LOADED", "BlipKit")
 event("PLAYER_LOGIN")
 assert(SLASH_BLIPKIT1 == "/bk" and SLASH_BLIPKIT2 == "/blip")
+local openSettings, settingsOpens = ns.OpenSettings, 0
+ns.OpenSettings = function() settingsOpens = settingsOpens + 1 end
+SlashCmdList.BLIPKIT("")
+assert(settingsOpens == 1 and ns.MarkersEnabled(), "Bare slash command opens settings without changing markers")
+ns.OpenSettings = openSettings
 assert(ns.IsEnabled("gear") and ns.IsEnabled("tsm") and ns.IsEnabled("dungeons"))
 for _, id in ipairs({ "dialogkey", "procs", "killindicator", "trinkets", "fishing" }) do
     assert(ns.IsEnabled(id), id)

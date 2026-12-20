@@ -239,7 +239,7 @@ function Dungeons.refresh(provider, configured, compare)
     render()
 end
 
-function Dungeons.toggle(name, provider, configured, compare)
+local function display(name, toggle, provider, configured, compare)
     if not window then build() end
     api, lines, verdict = provider, configured, compare
     updateCatalog()
@@ -254,7 +254,7 @@ function Dungeons.toggle(name, provider, configured, compare)
         else
             print("No dungeon or raid named " .. name .. ". Select an instance from the list.")
         end
-    elseif window:IsShown() then
+    elseif toggle and window:IsShown() then
         window:Hide()
         return
     end
@@ -262,14 +262,22 @@ function Dungeons.toggle(name, provider, configured, compare)
     render(true)
 end
 
-local function open(name)
+function Dungeons.Open()
+    display("", false, ns.GearUpgrades.Comparison())
+end
+
+function Dungeons.toggle(name, provider, configured, compare)
+    display(name, true, provider, configured, compare)
+end
+
+local function toggle(name)
     Dungeons.toggle(name, ns.GearUpgrades.Comparison())
 end
 
 ns.RegisterModule("dungeons", {
     name = "Dungeon Browser",
     help = "dungeons [name] (alias: dg)",
-    commands = { dungeons = open, dg = open },
+    commands = { dungeons = toggle, dg = toggle },
     setEnabled = function(enabled)
         if not enabled and window then window:Hide() end
     end,

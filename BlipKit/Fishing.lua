@@ -281,29 +281,42 @@ local function desiredFishingGear()
     return auto
 end
 
-local function applyCVars()
+local function saveCVar(name, value)
     settings.savedCVars = settings.savedCVars or {}
-    local function setTemp(name, value)
-        if settings.savedCVars[name] == nil then
-            local current = getCVar(name)
-            if current ~= nil then settings.savedCVars[name] = current end
-        end
-        setCVar(name, value)
+    if settings.savedCVars[name] == nil then
+        settings.savedCVars[name] = getCVar(name)
     end
-    for name, value in pairs(SOFT_INTERACT_CVARS) do setTemp(name, value) end
+    setCVar(name, value)
+end
+
+local function updateAutoLoot()
     if settings.autoLoot then
-        setTemp("autoLootDefault", "1")
+        saveCVar("autoLootDefault", "1")
         if not appliedAutoLootFix and _G.C_AutoLoot and _G.C_AutoLoot.SetUseAutoLootToggle then
             pcall(_G.C_AutoLoot.SetUseAutoLootToggle, true)
             appliedAutoLootFix = true
         end
+    elseif settings.savedCVars.autoLootDefault ~= nil then
+        setCVar("autoLootDefault", settings.savedCVars.autoLootDefault)
+        settings.savedCVars.autoLootDefault = nil
     end
+end
+
+local function applyCVars()
+    for name, value in pairs(SOFT_INTERACT_CVARS) do saveCVar(name, value) end
+    updateAutoLoot()
 end
 
 local function restoreCVars()
     if not settings or not settings.savedCVars then return end
     for name, value in pairs(settings.savedCVars) do setCVar(name, value) end
     settings.savedCVars = {}
+end
+
+function Fishing.SetAutoLoot(enabled)
+    if settings.autoLoot == enabled then return end
+    settings.autoLoot = enabled
+    if settings.active and not inCombat() then updateAutoLoot() end
 end
 
 local function pauseReason()
@@ -798,6 +811,7 @@ ns.OnEvent("PLAYER_REGEN_ENABLED", function()
     elseif pendingActive == false then
         Fishing.Deactivate()
     elseif settings and settings.active then
+        updateAutoLoot()
         updateBinding()
     end
 end)

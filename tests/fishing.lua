@@ -312,6 +312,18 @@ assert(worn[10] == "item:20005", "Expected saved fishing gloves to equip")
 assert(worn[16] == "item:19970", "Expected auto-detected pole alongside saved gloves")
 assert(overrides.MOUSEWHEELUP and overrides.MOUSEWHEELUP.kind == "spell")
 
+ns.Fishing.SetAutoLoot(false)
+assert(not BlipKitDB.modules.fishing.autoLoot and cvars.autoLootDefault == "0")
+ns.Fishing.SetAutoLoot(true)
+assert(BlipKitDB.modules.fishing.autoLoot and cvars.autoLootDefault == "1")
+combat = true
+ns.Fishing.SetAutoLoot(false)
+assert(cvars.autoLootDefault == "1", "Active auto-loot changes wait until combat ends")
+combat = false
+fire("PLAYER_REGEN_ENABLED")
+assert(cvars.autoLootDefault == "0")
+ns.Fishing.SetAutoLoot(true)
+
 -- Logout restores CVars cleanly while preserving active state for reload.
 fire("PLAYER_LOGOUT")
 assert(cvars.SoftTargetInteract == "1" and cvars.autoLootDefault == "0")

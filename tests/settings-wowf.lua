@@ -1,0 +1,118 @@
+local function find(parent, predicate)
+    for _, child in ipairs({ parent:GetChildren() }) do
+        if child:IsVisible() then
+            if predicate(child) then return child end
+            local nested = find(child, predicate)
+            if nested then return nested end
+        end
+    end
+end
+
+local function control(parent, caption)
+    return assert(find(parent, function(frame)
+        if frame:GetObjectType() ~= "Button" and frame:GetObjectType() ~= "CheckButton" then return end
+        if frame:GetText() == caption then return true end
+        for _, region in ipairs({ frame:GetRegions() }) do
+            if region:GetObjectType() == "FontString" and region:GetText() == caption then return true end
+        end
+    end), "Visible control not found: " .. caption)
+end
+
+local function chat(message)
+    ChatFrame1EditBox:SetText(message)
+    ChatFrame1EditBox:ParseText(1)
+end
+
+local function open()
+    chat("/bk")
+    return assert(BlipKitSettingsWindow:IsShown() and BlipKitSettingsWindow)
+end
+
+local window = open()
+assert(BlipKitDB.markers)
+control(window, "Show item markers and tooltip lines"):Click()
+assert(not BlipKitDB.markers)
+chat("/bk toggle")
+assert(BlipKitDB.markers and control(window, "Show item markers and tooltip lines"):GetChecked())
+
+local minimap = assert(BlipKitMinimapButton)
+control(window, "Show the BlipKit minimap button"):Click()
+assert(not minimap:IsShown() and BlipKitDB.minimap.hide)
+control(window, "Show the BlipKit minimap button"):Click()
+assert(minimap:IsShown() and not BlipKitDB.minimap.hide)
+local originalCursor, previousAngle = GetCursorPosition, BlipKitDB.minimap.angle
+local centerX, centerY = Minimap:GetCenter()
+local scale = Minimap:GetEffectiveScale()
+GetCursorPosition = function() return (centerX + 30) * scale, centerY * scale end
+minimap:GetScript("OnDragStart")(minimap)
+minimap:GetScript("OnDragStop")(minimap)
+GetCursorPosition = originalCursor
+assert(previousAngle ~= BlipKitDB.minimap.angle and math.abs(BlipKitDB.minimap.angle) < 0.001)
+control(window, "Reset button position"):Click()
+assert(BlipKitDB.minimap.angle == previousAngle)
+window:Hide()
+minimap:Click()
+assert(window:IsShown())
+window:Hide()
+chat("/blip")
+assert(window:IsShown())
+window:Hide()
+
+Settings.OpenToCategory(BlipKitAddonOptions.categoryID)
+assert(BlipKitAddonOptions:IsVisible())
+control(BlipKitAddonOptions, "Open BlipKit Settings"):Click()
+assert(window:IsVisible())
+
+local modules = BlipKitDB.modules
+for _, module in ipairs({
+    { "tsm", "TSM Markers" }, { "gear", "Gear Upgrades" }, { "dungeons", "Dungeon Browser" },
+    { "dialogkey", "DialogKey" }, { "procs", "Proc Alerts" }, { "killindicator", "Kill Indicator" },
+    { "trinkets", "Trinket Menu" }, { "fishing", "Fishing" },
+}) do
+    control(window, module[2]):Click()
+    local toggle = control(window, "Enable " .. module[2])
+    toggle:Click()
+    assert(not modules[module[1]].enabled, module[1])
+    toggle:Click()
+    assert(modules[module[1]].enabled, module[1])
+end
+
+control(window, "Show the draggable fishing HUD"):Click()
+assert(not modules.fishing.hud)
+control(window, "Enable auto-loot during Fishing Mode"):Click()
+assert(not modules.fishing.autoLoot)
+
+control(window, "Trinket Menu"):Click()
+control(window, "Stack trinkets vertically"):Click()
+assert(not modules.trinkets.vertical)
+control(window, "DialogKey"):Click()
+local input = assert(find(window, function(frame) return frame:GetObjectType() == "EditBox" end))
+input:SetText("F8")
+control(window, "Apply"):Click()
+assert(modules.dialogkey.key == "F8")
+
+control(window, "Kill Indicator"):Click()
+local slider = assert(find(window, function(frame) return frame:GetObjectType() == "Slider" end))
+slider:SetValue(38)
+slider:GetScript("OnMouseUp")(slider)
+assert(modules.killindicator.threshold == 38)
+control(window, "Reset to 20%"):Click()
+assert(modules.killindicator.threshold == 20)
+
+control(window, "Proc Alerts"):Click()
+control(window, "Combat Only"):Click()
+assert(modules.procs.combatOnly)
+control(window, "Pop out"):Click()
+assert(BlipKitProcAlerts:IsVisible())
+assert(control(BlipKitProcAlerts, "Combat Only"):GetChecked())
+BlipKitProcAlerts:Hide()
+
+open()
+control(window, "Dungeon Browser"):Click()
+control(window, "Open Dungeon Browser"):Click()
+assert(BlipKitDungeons:IsVisible() and not window:IsShown())
+BlipKitDungeons:Hide()
+open()
+control(window, "Sparkles"):Click()
+
+print("BLIPKIT SETTINGS: all assertions passed")

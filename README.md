@@ -8,9 +8,11 @@ In WoWUp, choose **Install from URL** and enter `https://github.com/festiveblip/
 
 ## Modules and commands
 
+Open **BlipKit Settings** with `/bk` or `/blip`, by clicking the **BK** minimap button, or from **Options → AddOns → BlipKit**. From there you can enable modules, change their options, open the Dungeon Browser, and use tools like marker refresh and item diagnostics. Drag the minimap button around the map to reposition it; hide or reset it from **General**.
+
 All modules are enabled by default. Run `/bk modules` to list the toggleable modules and `/bk enable <module>` or `/bk disable <module>` to change one: `gear` (Gear Upgrades), `tsm` (TSM Markers), `dungeons` (Dungeon Browser), `dialogkey` (DialogKey), `procs` (Proc Alerts), `killindicator` (Kill Indicator), `trinkets` (Trinket Menu), or `fishing` (Fishing). Sparkles is always on. Choices are saved per character. The browser can still compare against owned gear when gear badges are disabled. Every `/bk` command also works with `/blip`.
 
-- `/bk toggle` (or just `/bk`) suspends or resumes both kinds of item markers and their tooltip lines without changing individual module settings or disabling other features.
+- `/bk help` lists the commands. `/bk toggle` suspends or resumes both kinds of item markers and their tooltip lines without changing individual module settings or disabling other features.
 - `/bk refresh` rescores with current weights and the latest accessible bank contents, and refreshes TSM prices. Closing the bank retains the last scanned contents; reopen it after bank changes made on another character.
 - `/bk status` shows the version, marker state, and scoring provider for each spec.
 - `/bk debug <item link>` shows the item's scores and competing owned items, plus TSM group, expiration count, limits, and watch diagnostics, even for non-gear items. Open the bag or bank containing the item first to include the button's binding status.
@@ -89,7 +91,7 @@ The default threshold is 20%. Use `/bk killindicator` to check it, `/bk killindi
 
 Two-keybind, Angleur-style one-button fishing:
 
-- **Toggle keybind:** bind **Toggle Fishing Mode** under **Key Bindings -> AddOns -> BlipKit** (or run `/bk fishing togglekey <KEY>` or `/bk fishing`). Turning Fishing Mode on swaps in your best fishing pole and fishing gear (saving both main hand and off-hand), enables Soft Target Interact CVars (`SoftTargetInteract`, `SoftTargetInteractArc`, `SoftTargetInteractRange`) and auto-loot, and activates the one-button action override. Turning it off releases the override, restores CVars, and re-equips your previous gear.
+- **Toggle keybind:** bind **Toggle Fishing Mode** in BlipKit Settings or under **Key Bindings → AddOns → BlipKit** (or use `/bk fishing togglekey <KEY>`). Turning Fishing Mode on swaps in your best fishing pole and fishing gear (saving both main hand and off-hand), enables Soft Target Interact CVars (`SoftTargetInteract`, `SoftTargetInteractArc`, `SoftTargetInteractRange`) and optional auto-loot, and activates the one-button action override. Turning it off releases the override, restores CVars, and re-equips your previous gear.
 - **Cast / Catch keybind:** defaults to `MOUSEWHEELDOWN` (change with `/bk fishing key <KEY>`, supporting mouse wheel and modifiers). While Fishing Mode is on, the key casts Fishing when idle and switches to `INTERACTTARGET` while channeling to reel in the bobber, pausing automatically while mounted, shapeshifted into Travel/Aquatic/Flight form, swimming, dead, or in combat.
 - **Custom fishing gear:** auto-detects carried fishing poles (including WoW: Forever poles) and known fishing hats/boots by default. Use `/bk fishing save [slots]` (e.g. `/bk fishing save head hands feet`) to include enchanted items, `/bk fishing clear` to return to auto-detect, `/bk fishing hud` to toggle the draggable status badge, and `/bk fishing status` to inspect current bindings.
 
@@ -98,5 +100,7 @@ Two-keybind, Angleur-style one-button fishing:
 Add a Lua file to `BlipKit/BlipKit.toc` and call `ns.RegisterModule(id, { name = "…", init = …, setEnabled = …, commands = … })` to add a module. The core owns slash dispatch and persistence; `init(settings)` can initialize defaults and `setEnabled(enabled)` can update UI immediately. Modules can subscribe through `ns.OnEvent` and `ns.OnRefresh`, and use `ns.IsEnabled(id)` to gate their work.
 
 From the repo root, run `texlua tests/rules.lua`, `texlua tests/runtime.lua`, `texlua tests/procs.lua`, `texlua tests/trinkets.lua`, and `texlua tests/fishing.lua`.
+
+For a UI smoke test in the WoW Forever build of wow-ui-sim, run `wow-sim --no-saved-vars --addons-path "$PWD" --exec-lua @"$PWD/tests/settings-wowf.lua" lua-errors`.
 
 **Data from ForeverDB.net (https://foreverdb.net)** — pinned to edlsh's v3.10.0 bundled snapshot, client build 1.60.1.71346, ForeverDB data version 2026-12-11.9e8e42fc, ForeverDB Helper 1.11.0. `Data/Gear.lua`, `Data/GearSources.lua`, `Data/Loot.lua`, and `Data/HelperGear.lua` (upstream Helper/Gear.lua) are shipped unchanged. See `Data/LICENSE.txt`, `Data/NOTICE.txt`, and `Data/COPYING.txt` for GPL-3.0 and attribution terms. BlipKit source is distributed under GPL-3.0.

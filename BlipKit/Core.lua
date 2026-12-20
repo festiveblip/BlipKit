@@ -43,6 +43,24 @@ function ns.MarkersEnabled()
     return ready and db.markers
 end
 
+function ns.SetMarkersEnabled(enabled)
+    if not ready or db.markers == enabled then return end
+    db.markers = enabled
+    ns.Schedule()
+end
+
+function ns.SetModuleEnabled(id, enabled)
+    local module = modules[id]
+    if not ready or not module or enabled == ns.IsEnabled(id) then return end
+    db.modules[id].enabled = enabled
+    if module.setEnabled then module.setEnabled(enabled) end
+    ns.Schedule()
+end
+
+function ns.ModuleSettings()
+    return order, modules, db.modules
+end
+
 local function versionLabel()
     return addonName .. " " .. C_AddOns.GetAddOnMetadata(addonName, "Version")
 end
@@ -73,14 +91,15 @@ end)
 
 SLASH_BLIPKIT1 = "/bk"
 SLASH_BLIPKIT2 = "/blip"
-SlashCmdList.BLIPKIT = function(message)
+local function runCommand(message)
     if not ready then return end
     local command, args = (message or ""):match("^%s*(%S*)%s*(.-)%s*$")
     command = command:lower()
-    if command == "" or command == "toggle" then
-        db.markers = not db.markers
+    if command == "" then
+        if ns.OpenSettings then ns.OpenSettings() end
+    elseif command == "toggle" then
+        ns.SetMarkersEnabled(not db.markers)
         print(versionLabel() .. (db.markers and " markers enabled." or " markers disabled."))
-        ns.Schedule()
     elseif command == "modules" then
         for _, id in ipairs(order) do
             print(("%s (%s): %s"):format(modules[id].name, id, ns.IsEnabled(id) and "enabled" or "disabled"))
@@ -93,11 +112,7 @@ SlashCmdList.BLIPKIT = function(message)
             return
         end
         local enabled = command == "enable"
-        if enabled ~= ns.IsEnabled(id) then
-            db.modules[id].enabled = enabled
-            if module.setEnabled then module.setEnabled(enabled) end
-            ns.Schedule()
-        end
+        ns.SetModuleEnabled(id, enabled)
         print(module.name .. (enabled and " enabled." or " disabled."))
     elseif command == "refresh" then
         local detail
@@ -128,10 +143,18 @@ SlashCmdList.BLIPKIT = function(message)
             print(("%s is disabled. Use /bk enable %s."):format(modules[entry.id].name, entry.id))
         end
     else
-        local help = { "toggle", "refresh", "status", "debug <item link>", "modules", "enable <module>", "disable <module>" }
+        local help = { "help", "toggle", "refresh", "status", "debug <item link>", "modules",
+            "enable <module>", "disable <module>" }
         for _, id in ipairs(order) do
             if modules[id].help then help[#help + 1] = modules[id].help end
         end
-        print(versionLabel() .. " — /bk " .. table.concat(help, " | /bk "))
+        print(versionLabel() .. " — /bk opens settings. Commands: /bk " .. table.concat(help, " | /bk "))
     end
 end
+
+function ns.RunCommand(message)
+    runCommand(message)
+    if ns.RefreshSettings then ns.RefreshSettings() end
+end
+
+SlashCmdList.BLIPKIT = ns.RunCommand

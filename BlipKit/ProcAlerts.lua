@@ -280,9 +280,8 @@ ns.OnEvent("PLAYER_REGEN_ENABLED", function()
     refresh(false)
 end)
 
-local window, scroll, content, input
-local rows, controls = {}, {}
-local updateOptions
+local window
+local views = {}
 local help = "procs [test|lock|unlock|reset|add <name/id>|remove <name/id>]"
 
 local function previewAlert()
@@ -293,14 +292,14 @@ end
 local function changed()
     watched = orderedProcs()
     updateDisplay()
-    if window and window:IsShown() then updateOptions() end
+    for _, view in ipairs(views) do view.refresh() end
 end
 
 local function reset()
     for key in pairs(defaults) do settings[key] = nil end
     settings.procs, settings.position, preview = nil, nil, nil
     init(settings)
-    if scroll then scroll:SetVerticalScroll(0) end
+    for _, view in ipairs(views) do view.scroll:SetVerticalScroll(0) end
     changed()
 end
 
@@ -369,49 +368,109 @@ local function toggle(parent, name, click)
     return control
 end
 
-local function rowAt(index)
-    if rows[index] then return rows[index] end
-    local row = CreateFrame("Frame", nil, content)
-    row:SetSize(500, 28)
-    row:SetPoint("TOPLEFT", 0, -(index - 1) * 28)
-    if index % 2 == 0 then backdrop(row, 0.09, 0.11, 0.15) end
-    row.name = label(row, "GameFontHighlightSmall")
-    row.name:SetPoint("LEFT", 8, 0)
-    row.name:SetWidth(184)
-    row.name:SetJustifyH("LEFT")
-    row.name:SetWordWrap(false)
-    for i, key in ipairs({ "enabled", "countdown", "sound" }) do
-        row[key] = toggle(row, nil, function(checked)
-            settings.procs[row.proc.key][key] = checked
+function ProcAlerts.BuildSettings(parent)
+    local scroll, content
+    local rows, controls = {}, {}
+    local function rowAt(index)
+        if rows[index] then return rows[index] end
+        local row = CreateFrame("Frame", nil, content)
+        row:SetSize(500, 28)
+        row:SetPoint("TOPLEFT", 0, -(index - 1) * 28)
+        if index % 2 == 0 then backdrop(row, 0.09, 0.11, 0.15) end
+        row.name = label(row, "GameFontHighlightSmall")
+        row.name:SetPoint("LEFT", 8, 0)
+        row.name:SetWidth(184)
+        row.name:SetJustifyH("LEFT")
+        row.name:SetWordWrap(false)
+        for i, key in ipairs({ "enabled", "countdown", "sound" }) do
+            row[key] = toggle(row, nil, function(checked)
+                settings.procs[row.proc.key][key] = checked
+                changed()
+            end)
+            row[key]:SetPoint("LEFT", 201 + (i - 1) * 78, 0)
+        end
+        row.remove = button(row, 70, "Remove", function()
+            changeWatch(row.proc.id and tostring(row.proc.id) or row.proc.name, false)
+        end)
+        row.remove:SetPoint("RIGHT", -6, 0)
+        rows[index] = row
+        return row
+    end
+
+    local function updateOptions()
+        controls.scale:SetText(("Scale: %.0f%%"):format(settings.scale * 100))
+        controls.alpha:SetText(("Opacity: %.0f%%"):format(settings.alpha * 100))
+        for _, key in ipairs({ "showCountdown", "showLabel", "playSound", "combatOnly" }) do
+            controls[key]:SetChecked(settings[key])
+        end
+        controls.lock:SetText(settings.locked and "Unlock Position" or "Lock Position")
+        for index, proc in ipairs(watched) do
+            local row, options = rowAt(index), settings.procs[proc.key]
+            row.proc = proc
+            row.name:SetText(proc.id and ("%s (%d)"):format(proc.name, proc.id) or proc.name)
+            for _, key in ipairs({ "enabled", "countdown", "sound" }) do row[key]:SetChecked(options[key]) end
+            row.remove:SetShown(options.key ~= nil)
+            row:Show()
+        end
+        for index = #watched + 1, #rows do rows[index]:Hide() end
+        content:SetHeight(math.max(1, #watched * 28))
+    end
+
+    local function adjuster(key, x, minimum, maximum)
+        local function adjust(delta)
+            settings[key] = clamp(settings[key] + delta, minimum, maximum)
+            changed()
+        end
+        button(parent, 24, "-", function() adjust(-0.1) end):SetPoint("TOPLEFT", x, -48)
+        controls[key] = label(parent, "GameFontHighlight")
+        controls[key]:SetPoint("TOPLEFT", x + 29, -55)
+        button(parent, 24, "+", function() adjust(0.1) end):SetPoint("TOPLEFT", x + 126, -48)
+    end
+    adjuster("scale", 20, 0.5, 2)
+    adjuster("alpha", 200, 0.2, 1)
+    controls.lock = button(parent, 136, "", function() setLocked(not settings.locked) end)
+    controls.lock:SetPoint("TOPLEFT", 404, -48)
+
+    local function option(key, title, x)
+        controls[key] = toggle(parent, title, function(checked)
+            settings[key] = checked
             changed()
         end)
-        row[key]:SetPoint("LEFT", 201 + (i - 1) * 78, 0)
+        controls[key]:SetPoint("TOPLEFT", x, -82)
     end
-    row.remove = button(row, 70, "Remove", function()
-        changeWatch(row.proc.id and tostring(row.proc.id) or row.proc.name, false)
-    end)
-    row.remove:SetPoint("RIGHT", -6, 0)
-    rows[index] = row
-    return row
-end
+    option("showCountdown", "Show Countdown", 20)
+    option("showLabel", "Show Label", 166)
+    option("playSound", "Play Sound", 288)
+    option("combatOnly", "Combat Only", 410)
+    button(parent, 120, "Test Preview", previewAlert):SetPoint("TOPLEFT", 20, -116)
+    button(parent, 120, "Reset Defaults", reset):SetPoint("TOPLEFT", 150, -116)
 
-updateOptions = function()
-    controls.scale:SetText(("Scale: %.0f%%"):format(settings.scale * 100))
-    controls.alpha:SetText(("Opacity: %.0f%%"):format(settings.alpha * 100))
-    for _, key in ipairs({ "showCountdown", "showLabel", "playSound", "combatOnly" }) do
-        controls[key]:SetChecked(settings[key])
+    label(parent, "GameFontNormalSmall", "Watched proc"):SetPoint("TOPLEFT", 28, -160)
+    label(parent, "GameFontNormalSmall", "Enabled"):SetPoint("TOPLEFT", 209, -160)
+    label(parent, "GameFontNormalSmall", "Countdown"):SetPoint("TOPLEFT", 281, -160)
+    label(parent, "GameFontNormalSmall", "Sound"):SetPoint("TOPLEFT", 371, -160)
+    scroll = CreateFrame("ScrollFrame", nil, parent, "UIPanelScrollFrameTemplate")
+    scroll:SetPoint("TOPLEFT", 20, -177)
+    scroll:SetPoint("BOTTOMRIGHT", -40, 70)
+    backdrop(scroll, 0.055, 0.07, 0.095)
+    content = CreateFrame("Frame", nil, scroll)
+    content:SetSize(500, 1)
+    scroll:SetScrollChild(content)
+
+    label(parent, "GameFontHighlightSmall", "Spell name or ID"):SetPoint("BOTTOMLEFT", 20, 47)
+    local input = CreateFrame("EditBox", nil, parent, "InputBoxTemplate")
+    input:SetPoint("BOTTOMLEFT", 26, 18)
+    input:SetSize(285, 26)
+    input:SetAutoFocus(false)
+    local function add()
+        if changeWatch(input:GetText():match("^%s*(.-)%s*$"), true) then input:SetText("") end
+        input:ClearFocus()
     end
-    controls.lock:SetText(settings.locked and "Unlock Position" or "Lock Position")
-    for index, proc in ipairs(watched) do
-        local row, options = rowAt(index), settings.procs[proc.key]
-        row.proc = proc
-        row.name:SetText(proc.id and ("%s (%d)"):format(proc.name, proc.id) or proc.name)
-        for _, key in ipairs({ "enabled", "countdown", "sound" }) do row[key]:SetChecked(options[key]) end
-        row.remove:SetShown(options.key ~= nil)
-        row:Show()
-    end
-    for index = #watched + 1, #rows do rows[index]:Hide() end
-    content:SetHeight(math.max(1, #watched * 28))
+    input:SetScript("OnEnterPressed", add)
+    input:SetScript("OnEscapePressed", input.ClearFocus)
+    button(parent, 70, "Add", add):SetPoint("LEFT", input, "RIGHT", 12, 0)
+    views[#views + 1] = { refresh = updateOptions, scroll = scroll }
+    updateOptions()
 end
 
 local function buildWindow()
@@ -439,59 +498,12 @@ local function buildWindow()
     local close = CreateFrame("Button", nil, window, "UIPanelCloseButton")
     close:SetPoint("TOPRIGHT", -4, -4)
 
-    local function adjuster(key, x, minimum, maximum)
-        local function adjust(delta)
-            settings[key] = clamp(settings[key] + delta, minimum, maximum)
-            changed()
-        end
-        button(window, 24, "-", function() adjust(-0.1) end):SetPoint("TOPLEFT", x, -48)
-        controls[key] = label(window, "GameFontHighlight")
-        controls[key]:SetPoint("TOPLEFT", x + 29, -55)
-        button(window, 24, "+", function() adjust(0.1) end):SetPoint("TOPLEFT", x + 126, -48)
-    end
-    adjuster("scale", 20, 0.5, 2)
-    adjuster("alpha", 200, 0.2, 1)
-    controls.lock = button(window, 136, "", function() setLocked(not settings.locked) end)
-    controls.lock:SetPoint("TOPLEFT", 404, -48)
+    ProcAlerts.BuildSettings(window)
+end
 
-    local function option(key, title, x)
-        controls[key] = toggle(window, title, function(checked)
-            settings[key] = checked
-            changed()
-        end)
-        controls[key]:SetPoint("TOPLEFT", x, -82)
-    end
-    option("showCountdown", "Show Countdown", 20)
-    option("showLabel", "Show Label", 166)
-    option("playSound", "Play Sound", 288)
-    option("combatOnly", "Combat Only", 410)
-    button(window, 120, "Test Preview", previewAlert):SetPoint("TOPLEFT", 20, -116)
-    button(window, 120, "Reset Defaults", reset):SetPoint("TOPLEFT", 150, -116)
-
-    label(window, "GameFontNormalSmall", "Watched proc"):SetPoint("TOPLEFT", 28, -160)
-    label(window, "GameFontNormalSmall", "Enabled"):SetPoint("TOPLEFT", 209, -160)
-    label(window, "GameFontNormalSmall", "Countdown"):SetPoint("TOPLEFT", 281, -160)
-    label(window, "GameFontNormalSmall", "Sound"):SetPoint("TOPLEFT", 371, -160)
-    scroll = CreateFrame("ScrollFrame", nil, window, "UIPanelScrollFrameTemplate")
-    scroll:SetPoint("TOPLEFT", 20, -177)
-    scroll:SetPoint("BOTTOMRIGHT", -40, 70)
-    backdrop(scroll, 0.055, 0.07, 0.095)
-    content = CreateFrame("Frame", nil, scroll)
-    content:SetSize(500, 1)
-    scroll:SetScrollChild(content)
-
-    label(window, "GameFontHighlightSmall", "Spell name or ID"):SetPoint("BOTTOMLEFT", 20, 47)
-    input = CreateFrame("EditBox", nil, window, "InputBoxTemplate")
-    input:SetPoint("BOTTOMLEFT", 26, 18)
-    input:SetSize(285, 26)
-    input:SetAutoFocus(false)
-    local function add()
-        if changeWatch(input:GetText():match("^%s*(.-)%s*$"), true) then input:SetText("") end
-        input:ClearFocus()
-    end
-    input:SetScript("OnEnterPressed", add)
-    input:SetScript("OnEscapePressed", input.ClearFocus)
-    button(window, 70, "Add", add):SetPoint("LEFT", input, "RIGHT", 12, 0)
+function ProcAlerts.OpenSettings()
+    if not window then buildWindow() end
+    window:Show()
 end
 
 local function command(args)
@@ -502,9 +514,7 @@ local function command(args)
             window:Hide()
             return
         end
-        if not window then buildWindow() end
-        window:Show()
-        updateOptions()
+        ProcAlerts.OpenSettings()
     elseif action == "add" or action == "remove" then
         changeWatch(value, action == "add")
     elseif value ~= "" then
