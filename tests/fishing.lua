@@ -352,7 +352,10 @@ assert(savedBindings.BLIPKIT_FISHING_TOGGLE == "F8", "Toggle key must not match 
 savedBindings.BLIPKIT_FISHING_TOGGLE = "MOUSEWHEELUP"
 SlashCmdList.BLIPKIT("fishing on")
 assert(overrides.MOUSEWHEELUP == nil and hudText == "Fishing: Key conflict (MOUSEWHEELUP)")
-SlashCmdList.BLIPKIT("fishing off")
+-- Rebinding the toggle away in Key Bindings fires UPDATE_BINDINGS and restores casting.
 savedBindings.BLIPKIT_FISHING_TOGGLE = "F8"
+fire("UPDATE_BINDINGS")
+assert(overrides.MOUSEWHEELUP and overrides.MOUSEWHEELUP.kind == "spell" and overrides.MOUSEWHEELUP.value == "Fishing")
+SlashCmdList.BLIPKIT("fishing off")
 
 print("Fishing module: all assertions passed")

@@ -9,7 +9,7 @@ _G.BINDING_NAME_BLIPKIT_FISHING_TOGGLE = "Toggle Fishing Mode"
 local bindingFrame = CreateFrame("Frame")
 local settings, hud, updateBinding
 local channeling, looting, waitingPostReel, pendingActive, appliedAutoLootFix = false, false, false, nil, false
-local reelToken, lastPause = 0, nil
+local reelToken, lastPause, updatingBinding = 0, nil, false
 
 local FISHING_SPELLS = {
     [7620] = true,    -- Apprentice
@@ -410,13 +410,17 @@ local function setWatcher(active)
 end
 
 updateBinding = function()
+    if updatingBinding then return end
+    updatingBinding = true
     if inCombat() then
         updateHUD("Fishing: Combat")
+        updatingBinding = false
         return
     end
     if not settings or not settings.active or not ns.IsEnabled("fishing") then
         clearBinding()
         updateHUD()
+        updatingBinding = false
         return
     end
     local paused = pauseReason()
@@ -424,12 +428,14 @@ updateBinding = function()
     if paused then
         clearBinding()
         updateHUD("Fishing: Paused (" .. paused .. ")")
+        updatingBinding = false
         return
     end
     local key = normalizeKey(settings.actionKey) or "MOUSEWHEELDOWN"
     clearBinding()
     if isToggleKey(key) then
         updateHUD("Fishing: Key conflict (" .. key .. ")")
+        updatingBinding = false
         return
     end
     if channeling or looting or waitingPostReel then
@@ -443,6 +449,7 @@ updateBinding = function()
         end
         updateHUD("Fishing: Cast [" .. key .. "]")
     end
+    updatingBinding = false
 end
 
 local function equipFishingGear()
@@ -804,6 +811,7 @@ ns.OnEvent("PLAYER_ENTERING_WORLD", onStateChanged)
 ns.OnEvent("PLAYER_DEAD", onStateChanged)
 ns.OnEvent("PLAYER_ALIVE", onStateChanged)
 ns.OnEvent("PLAYER_UNGHOST", onStateChanged)
+ns.OnEvent("UPDATE_BINDINGS", onStateChanged)
 
 Fishing.IsFishingSpell = isFishingSpell
 Fishing.IsFishingPole = isFishingPole
