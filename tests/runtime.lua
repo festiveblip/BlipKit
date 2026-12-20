@@ -1,21 +1,255 @@
 local ns, scripts, registered = {}, {}, {}
 local timers, worn, bags = {}, {}, { [0] = {}, [6] = {} }
 local playerBank, overlay
+local keyboard, combat, keyboardFocus, modifier
+local popupScripts = {}
+local testSparkles
+do
+    local sparklesFrame, sparklesTicker, sparklesLoginRetry, sparklesReapply
+    local questCVar = "outlineModeShowLootEffectWhenDisabled"
+    local cvars = {
+        [questCVar] = "0", SoftTargetInteract = "0", SoftTargetNameplateInteract = "0",
+        SoftTargetIconGameObject = "0", SoftTargetIconInteract = "0", SoftTargetInteractRange = "10",
+        SoftTargetInteractArc = "0", SoftTargetInteractOnlyInRange = "1",
+        SoftTargetInteractRangeIsHard = "1", autoLootDefault = "0",
+    }
+    local locked, softTarget, position, blockedWrites = false, nil, 0, 0
+    local icon = {}
+    local softPlate = { UnitFrame = { SoftTargetFrame = { Icon = icon } } }
 
-CreateFrame = function()
+    local function region()
+        return {
+            ClearAllPoints = function() end,
+            SetPoint = function(self, point, parent, relative, x, y) self.point = { point, parent, relative, x, y } end,
+            SetAllPoints = function() end,
+            SetSize = function() end,
+            SetTexture = function() end,
+            SetBlendMode = function() end,
+            SetVertexColor = function(self, ...) self.color = { ... } end,
+            SetText = function(self, text) self.text = text end,
+            SetShown = function(self, visible) self.shown = visible end,
+        }
+    end
+
+    CreateFrame = function(_, _, parent)
+        local frame = region()
+        frame.glints = {}
+        function frame:SetFrameStrata(strata)
+            if strata == "MEDIUM" and parent == UIParent then sparklesFrame = self end
+        end
+        function frame:RegisterEvent(event) registered[event] = true end
+        function frame:SetScript(name, callback)
+            self[name] = callback
+            if name == "OnEvent" or name == "OnKeyDown" then scripts[name] = callback end
+        end
+        frame.HookScript = frame.SetScript
+        function frame:CreateFontString() self.label = region(); return self.label end
+        function frame:CreateTexture()
+            local texture = region()
+            self.glints[#self.glints + 1] = texture
+            return texture
+        end
+        function frame:Show() self.shown = true end
+        function frame:Hide() self.shown = false end
+        function frame:IsShown() return self.shown end
+        function frame:EnableKeyboard(enabled) if enabled then keyboard = self end end
+        function frame:SetPropagateKeyboardInput(propagate) self.propagate = propagate end
+        function frame:GetFrameLevel() return 1 end
+        local noop = function() end
+        for _, method in ipairs({ "SetMovable", "SetClampedToScreen", "SetAllPoints", "EnableMouse", "SetBackdrop",
+            "SetBackdropColor", "SetHighlightTexture", "SetAttribute", "RegisterForClicks", "RegisterForDrag",
+            "SetFrameLevel", "SetAlpha", "SetCooldown" }) do frame[method] = noop end
+        return frame
+    end
+    C_Timer = {
+        After = function(delay, callback)
+            if delay == 5 then sparklesLoginRetry = callback else timers[#timers + 1] = callback end
+        end,
+        NewTimer = function(delay, callback)
+            assert(delay == 1)
+            sparklesReapply = { run = callback, Cancel = function(self) self.cancelled = true end }
+            return sparklesReapply
+        end,
+        NewTicker = function(delay, callback)
+            assert(delay > 0)
+            sparklesTicker = callback
+        end,
+    }
+    C_CVar = {
+        GetCVar = function(name) return cvars[name] end,
+        SetCVar = function(name, value)
+            if locked then blockedWrites = blockedWrites + 1; return end
+            cvars[name] = value
+            scripts.OnEvent(nil, "CVAR_UPDATE", name, value)
+        end,
+    }
+    InCombatLockdown = function() return locked or combat end
+    UnitAffectingCombat = InCombatLockdown
+    GetTime = function() return 0 end
+    UnitPosition = function() return position, 0 end
+    local function activeSoftTarget(unit)
+        return unit == "softinteract" and cvars.SoftTargetInteract == "3" and softTarget
+    end
+    UnitIsGameObject = function(unit) local target = activeSoftTarget(unit); return target and target.object == true end
+    UnitExists = function(unit) local target = activeSoftTarget(unit); return target and not target.object end
+    UnitIsDead = function(unit) local target = activeSoftTarget(unit); return target and target.dead == true end
+    UnitIsPlayer = function(unit) local target = activeSoftTarget(unit); return target and target.player == true end
+    UnitPlayerControlled = UnitIsPlayer
+    UnitCanAttack = function(source, unit)
+        assert(source == "player")
+        local target = activeSoftTarget(unit)
+        return target and target.attackable == true
+    end
+    UnitIsInInteractRange = function(unit) local target = activeSoftTarget(unit); return target and target.inRange end
+    UnitName = function(unit) local target = activeSoftTarget(unit); return target and target.name end
+    C_NamePlate = { GetNamePlateForUnit = function(unit) return activeSoftTarget(unit) and softPlate end }
+    C_QuestLog = { UnitIsRelatedToActiveQuest = function(unit)
+        local target = activeSoftTarget(unit)
+        return target and target.quest
+    end }
+    UIParent = { CreateTexture = function()
+        return { Hide = function() end, GetTexture = function(self) return self.cursor end }
+    end }
+    SetUnitCursorTexture = function(texture, unit)
+        local target = activeSoftTarget(unit)
+        texture.cursor = target and target.cursor
+        return texture.cursor ~= nil
+    end
+    function testSparkles(event)
+        assert(cvars[questCVar] == "1" and cvars.SoftTargetInteract == "3")
+        assert(cvars.SoftTargetIconGameObject == "1" and cvars.SoftTargetIconInteract == "1"
+            and cvars.SoftTargetInteractRange == "60" and cvars.SoftTargetInteractArc == "2"
+            and cvars.SoftTargetInteractOnlyInRange == "0")
+        cvars[questCVar] = "0"
+        sparklesLoginRetry()
+        assert(cvars[questCVar] == "1", "late login settings are reset")
+        cvars[questCVar], cvars.SoftTargetIconGameObject = "0", "0"
+        event("CVAR_UPDATE", "GRAPHICSQUALITY")
+        assert(cvars[questCVar] == "0")
+        local presetTimer = sparklesReapply
+        event("CVAR_UPDATE", "raidGraphicsQuality")
+        assert(presetTimer.cancelled and sparklesReapply ~= presetTimer)
+        sparklesReapply.run()
+        assert(cvars[questCVar] == "1" and cvars.SoftTargetIconGameObject == "1")
+
+        softTarget = { object = true, name = "Peacebloom", cursor = "Cursor_Crosshair_GatherHerbs_64", inRange = false }
+        event("PLAYER_SOFT_INTERACT_CHANGED")
+        local glint = sparklesFrame.glints[1]
+        assert(cvars.SoftTargetNameplateInteract == "1" and sparklesFrame.shown
+            and sparklesFrame.point[2] == softPlate and sparklesFrame.label.point[2] == icon
+            and sparklesFrame.label.text == "Peacebloom" and glint.shown)
+        assert(glint.color[2] > glint.color[1] and glint.color[4] < 0.30)
+        softTarget.inRange = true
+        sparklesTicker()
+        assert(glint.color[4] > 0.30, "an in-range herb glows brighter")
+        local before = glint.point[4]
+        sparklesFrame:OnUpdate(0.25)
+        assert(glint.point[4] ~= before, "glints animate")
+        softTarget.cursor = "Cursor_Crosshair_UnableMine_64"
+        softTarget.name = "Copper Vein"
+        event("PLAYER_SOFT_INTERACT_CHANGED")
+        assert(glint.color[1] == glint.color[2] and glint.color[2] == glint.color[3], "blocked ore is grey")
+        softTarget.cursor = "Mine"
+        sparklesTicker()
+        assert(glint.color[1] > glint.color[2] and sparklesFrame.label.text == "Copper Vein")
+
+        local originalPrint = print
+        print = function() end
+        SlashCmdList.BLIPKIT("disable sparkles")
+        SlashCmdList.BLIPKIT("enable sparkles")
+        SlashCmdList.BLIPKIT("toggle")
+        assert(not ns.MarkersEnabled() and not ns.IsEnabled("sparkles") and not BlipKitDB.modules.sparkles)
+        assert(cvars[questCVar] == "1" and cvars.SoftTargetInteract == "3" and sparklesFrame.shown)
+        SlashCmdList.BLIPKIT("toggle")
+        print = originalPrint
+
+        event("PLAYER_REGEN_DISABLED")
+        assert(not sparklesFrame.shown and cvars.SoftTargetInteract == "0", "pause if the combat event is still writable")
+        locked, cvars[questCVar], cvars.SoftTargetIconGameObject = true, "0", "0"
+        event("CVAR_UPDATE", questCVar)
+        sparklesReapply.run()
+        assert(cvars[questCVar] == "0" and cvars.SoftTargetIconGameObject == "0" and blockedWrites == 0)
+        locked = false
+        event("PLAYER_REGEN_ENABLED")
+        assert(cvars[questCVar] == "1" and cvars.SoftTargetIconGameObject == "1"
+            and cvars.SoftTargetInteract == "3" and sparklesFrame.shown)
+        locked = true
+        event("PLAYER_REGEN_DISABLED")
+        assert(not sparklesFrame.shown and cvars.SoftTargetInteract == "3" and blockedWrites == 0,
+            "lockdown forbids even the pause write")
+        locked = false
+        event("PLAYER_REGEN_ENABLED")
+
+        softTarget = { name = "Vendor", cursor = "Buy", inRange = true }
+        event("PLAYER_SOFT_INTERACT_CHANGED")
+        sparklesTicker()
+        assert(not sparklesFrame.shown and cvars.SoftTargetInteract == "3",
+            "targeting a vendor must leave the Interact Key enabled")
+
+        softTarget = { name = "Friendly player", player = true }
+        event("PLAYER_SOFT_INTERACT_CHANGED")
+        assert(not sparklesFrame.shown and cvars.SoftTargetInteract == "0")
+        softTarget = { object = true, name = "Quest Crate", quest = true, cursor = "Interact", inRange = true }
+        sparklesTicker()
+        assert(cvars.SoftTargetInteract == "0", "soft targeting stays paused until the player moves")
+        position = 4
+        sparklesTicker()
+        sparklesTicker()
+        assert(sparklesFrame.shown and sparklesFrame.label.text == "Quest Crate" and glint.shown)
+        softTarget = { object = true, name = "Door", cursor = "Interact", inRange = true }
+        event("PLAYER_SOFT_INTERACT_CHANGED")
+        assert(sparklesFrame.shown and sparklesFrame.label.text == "Door" and not glint.shown)
+        softTarget = nil
+        event("PLAYER_SOFT_INTERACT_CHANGED")
+        assert(not sparklesFrame.shown and cvars.SoftTargetNameplateInteract == "0")
+        print("Mock runtime: forced Sparkles CVars, combat deferral, command independence, glints, and labels passed")
+
+        SlashCmdList.BLIPKIT("fishing hud")
+        SlashCmdList.BLIPKIT("fishing on")
+        assert(ns.Fishing.IsActive() and cvars.SoftTargetInteractRange == "45" and cvars.autoLootDefault == "1")
+        softTarget = { player = true }
+        event("PLAYER_SOFT_INTERACT_CHANGED")
+        cvars[questCVar] = "0"
+        event("CVAR_UPDATE", "graphicsQuality")
+        sparklesReapply.run()
+        assert(cvars[questCVar] == "1" and cvars.SoftTargetInteract == "3"
+            and cvars.SoftTargetInteractRange == "45" and not sparklesFrame.shown)
+        event("PLAYER_REGEN_DISABLED")
+        assert(cvars.SoftTargetInteract == "3", "Sparkles must not pause Fishing's interaction override")
+        event("PLAYER_REGEN_ENABLED")
+        softTarget = { object = true, name = "Peacebloom", cursor = "Cursor_Crosshair_GatherHerbs_64", inRange = true }
+        SlashCmdList.BLIPKIT("fishing off")
+        sparklesTicker()
+        assert(not ns.Fishing.IsActive() and cvars.SoftTargetInteractRange == "60"
+            and cvars.autoLootDefault == "0" and sparklesFrame.shown)
+        softTarget = nil
+        event("PLAYER_SOFT_INTERACT_CHANGED")
+        print("Mock runtime: Fishing owns soft-target settings while active; Sparkles resumes afterwards")
+    end
+end
+GetCurrentKeyBoardFocus = function() return keyboardFocus end
+IsModifierKeyDown = function() return modifier end
+local function staticPopup()
     return {
-        RegisterEvent = function(_, event) registered[event] = true end,
-        SetScript = function(_, event, callback) scripts[event] = callback end,
+        IsVisible = function(self) return self.shown end,
+        IsProtected = function(self) return self.protected end,
+        HookScript = function(self, event, callback)
+            assert(event == "OnKeyDown" and not popupScripts[self])
+            popupScripts[self] = callback
+        end,
     }
 end
-C_Timer = { After = function(_, callback) timers[#timers + 1] = callback end }
+StaticPopup1, StaticPopup4 = staticPopup(), staticPopup()
+GetInventorySlotInfo = function(name) return name == "Trinket0Slot" and 13 or 14 end
+GetInventoryItemCooldown = function() return 0, 0, 0 end
+GetInventoryItemTexture = function() end
 Enum = { BagIndex = { Backpack = 0, CharacterBankTab_1 = 6 }, BankType = { Character = 0 } }
 C_Bank = {
     CanViewBank = function() return playerBank end,
     FetchPurchasedBankTabIDs = function() return { 6 } end,
 }
 C_Container = {
-    GetContainerNumSlots = function() return 2 end,
+    GetContainerNumSlots = function(bag) return bags[bag] and 2 or 0 end,
     GetContainerItemInfo = function(bag, slot)
         local id = bags[bag][slot]
         return id and { itemID = id, hyperlink = "item:" .. id, isBound = false }
@@ -36,7 +270,7 @@ C_Item = {
 C_PlayerInfo = { CanUseItem = function(id) return id ~= 900006 end }
 GetInventoryItemLink = function(_, slot) return worn[slot] and "item:" .. worn[slot] end
 _G.GetInventoryItemID = function(_, slot) return worn[slot] end
-_G.C_AddOns = { GetAddOnMetadata = function() return "1.0.0" end }
+_G.C_AddOns = { GetAddOnMetadata = function() return "1.1.0" end }
 C_Item.RequestLoadItemDataByID = function() end
 UnitClass = function() return "Druid", "DRUID" end
 UnitLevel = function() return 60 end
@@ -124,6 +358,9 @@ event("ADDON_LOADED", "BlipKit")
 event("PLAYER_LOGIN")
 assert(SLASH_BLIPKIT1 == "/bk" and SLASH_BLIPKIT2 == "/blip")
 assert(ns.IsEnabled("gear") and ns.IsEnabled("tsm") and ns.IsEnabled("dungeons"))
+for _, id in ipairs({ "dialogkey", "procs", "killindicator", "trinkets", "fishing" }) do
+    assert(ns.IsEnabled(id), id)
+end
 assert(not ns.IsEnabled("sample") and sampleSettings.option == 42)
 local bagButton, bagIcons = button()
 overlay(bagButton, { bag = 0, slot = 1, info = C_Container.GetContainerItemInfo(0, 1) })
@@ -157,6 +394,192 @@ SlashCmdList.BLIPKIT("dungeons Scholomance")
 assert(dungeonCommand == "Scholomance" and BlipKitDB.modules.dungeons.enabled)
 ns.Dungeons.toggle = toggleDungeons
 print("Mock runtime: slash aliases, module defaults, saved configuration and independent toggles passed")
+
+testSparkles(event)
+
+do
+    local lastAction
+    local function dialogButton(name, parent, kind, id)
+        local frame = { shown = true, enabled = true, type = kind }
+        function frame:IsVisible() return self.shown and (not parent or parent:IsVisible()) end
+        function frame:IsEnabled() return self.enabled end
+        function frame:IsProtected() return self.protected end
+        function frame:GetID() return id end
+        function frame:Click() lastAction = name end
+        return frame
+    end
+    local function key(name, expected)
+        lastAction = nil
+        if keyboard.shown then
+            scripts.OnKeyDown(keyboard, name)
+            assert(keyboard.propagate == (expected == nil), name)
+        end
+        assert(lastAction == expected, name)
+    end
+    assert(ns.IsEnabled("dialogkey") and keyboard.shown)
+    key("SPACE")
+    QuestFrame = dialogButton("quest")
+    QuestFrameAcceptButton = dialogButton("accept", QuestFrame)
+    QuestFrameCompleteButton = dialogButton("continue", QuestFrame)
+    QuestFrameCompleteQuestButton = dialogButton("complete", QuestFrame)
+    QuestFrameCompleteButton.shown, QuestFrameCompleteQuestButton.shown = false, false
+    key("SPACE", "accept")
+    keyboardFocus = {}
+    key("SPACE")
+    keyboardFocus, modifier = nil, true
+    key("SPACE")
+    modifier = nil
+
+    local function popupKey(popup, name, expected)
+        lastAction = nil
+        popupScripts[popup](popup, name)
+        assert(lastAction == expected, name)
+    end
+    StaticPopup1.shown = true
+    StaticPopup1Button1 = dialogButton("confirm", StaticPopup1)
+    popupKey(StaticPopup1, "SPACE", "confirm")
+    popupKey(StaticPopup1, "1")
+    key("SPACE")
+    StaticPopup1Button1.enabled = false
+    popupKey(StaticPopup1, "SPACE")
+    StaticPopup1Button1.enabled = true
+    StaticPopup1Button1.shown = false
+    popupKey(StaticPopup1, "SPACE")
+    StaticPopup1Button1.shown = true
+    StaticPopup1Button1.protected = true
+    popupKey(StaticPopup1, "SPACE")
+    StaticPopup1Button1.protected = false
+    StaticPopup1.protected = true
+    popupKey(StaticPopup1, "SPACE")
+    StaticPopup1.protected = false
+    StaticPopup1.shown = false
+    popupKey(StaticPopup1, "SPACE")
+
+    StaticPopup4.shown = true
+    local fourthButton = dialogButton("confirm4", StaticPopup4)
+    function StaticPopup4:GetButton1() return fourthButton end
+    popupKey(StaticPopup4, "SPACE", "confirm4")
+    key("SPACE")
+    keyboardFocus = {}
+    popupKey(StaticPopup4, "SPACE")
+    keyboardFocus, modifier = nil, true
+    popupKey(StaticPopup4, "SPACE")
+    modifier, combat = nil, true
+    popupKey(StaticPopup4, "SPACE")
+    combat = false
+    SlashCmdList.BLIPKIT("disable dialogkey")
+    popupKey(StaticPopup4, "SPACE")
+    SlashCmdList.BLIPKIT("enable dialogkey")
+    SlashCmdList.BLIPKIT("dialogkey key f8")
+    popupKey(StaticPopup4, "SPACE")
+    popupKey(StaticPopup4, "F8", "confirm4")
+    SlashCmdList.BLIPKIT("dialogkey key space")
+    StaticPopup4.shown = false
+    QuestFrameAcceptButton.shown, QuestFrameCompleteButton.shown = false, true
+    QuestFrameCompleteButton.enabled = false
+    key("SPACE")
+    QuestFrameCompleteButton.enabled = true
+    key("SPACE", "continue")
+
+    QuestFrameCompleteButton.shown, QuestFrameCompleteQuestButton.shown = false, true
+    QuestFrameRewardPanel = dialogButton("reward", QuestFrame)
+    local choices = 2
+    GetNumQuestChoices = function() return choices end
+    QuestInfoFrame = { rewardsFrame = { RewardButtons = {
+        dialogButton("guaranteed", QuestFrameRewardPanel, "reward", 1),
+        dialogButton("reward1", QuestFrameRewardPanel, "choice", 1),
+        dialogButton("reward2", QuestFrameRewardPanel, "choice", 2),
+    } } }
+    key("1", "reward1")
+    key("2", "reward2")
+    key("3")
+    key("SPACE", "complete")
+    choices = 1
+    key("1")
+    QuestFrameRewardPanel.shown, QuestFrameCompleteQuestButton.shown = false, false
+    QuestFrameGreetingPanel = dialogButton("greeting", QuestFrame)
+    QuestTitleButton1 = dialogButton("active", QuestFrameGreetingPanel)
+    QuestTitleButton2 = dialogButton("available", QuestFrameGreetingPanel)
+    key("2", "available")
+
+    local upper, lower = QuestTitleButton1, QuestTitleButton2
+    QuestTitleButton1, QuestTitleButton2 = nil, nil
+    local hidden = dialogButton("hidden", QuestFrameGreetingPanel)
+    hidden.shown = false
+    function upper:GetTop() return 200 end
+    function lower:GetTop() return 100 end
+    function hidden:GetTop() return 300 end
+    QuestFrameGreetingPanel.titleButtonPool = {
+        EnumerateActive = function()
+            local entries, index = { lower, hidden, upper }, 0
+            return function()
+                index = index + 1
+                return entries[index]
+            end
+        end,
+    }
+    key("1", "active")
+    key("2", "available")
+    key("3")
+
+    QuestFrame.shown = false
+    GossipFrame = dialogButton("gossip")
+    GossipTitleButton1 = dialogButton("available", GossipFrame, "Available")
+    GossipTitleButton2 = dialogButton("spacer", GossipFrame)
+    GossipTitleButton2.shown = false
+    GossipTitleButton3 = dialogButton("option1", GossipFrame, "Gossip")
+    GossipTitleButton4 = dialogButton("option2", GossipFrame, "Gossip")
+    key("SPACE", "option1")
+    key("1", "available")
+    key("2", "option1")
+    key("3", "option2")
+    key("4")
+
+    GossipTitleButton1, GossipTitleButton2, GossipTitleButton3, GossipTitleButton4 = nil, nil, nil, nil
+    C_GossipInfo = {
+        GetAvailableQuests = function() return { { questID = 17 } } end,
+        GetActiveQuests = function() return { { questID = 21 } } end,
+        GetOptions = function() return { { gossipOptionID = 37 }, { gossipOptionID = 39, orderIndex = 7 } } end,
+        SelectAvailableQuest = function(id) lastAction = "available" .. id end,
+        SelectActiveQuest = function(id) lastAction = "active" .. id end,
+        SelectOption = function(id) lastAction = "option" .. id end,
+        SelectOptionByIndex = function(index) lastAction = "option index" .. index end,
+    }
+    key("SPACE", "option37")
+    key("1", "available17")
+    key("2", "active21")
+    key("3", "option37")
+    key("4", "option index7")
+
+    SlashCmdList.BLIPKIT("dialogkey key f8")
+    SlashCmdList.BLIPKIT("dialogkey numberkeys")
+    assert(BlipKitDB.modules.dialogkey.key == "F8" and not BlipKitDB.modules.dialogkey.numberKeys)
+    key("SPACE")
+    key("1")
+    key("F8", "option37")
+    combat = true
+    event("PLAYER_REGEN_DISABLED")
+    assert(not keyboard.shown)
+    key("F8")
+    combat = false
+    event("PLAYER_REGEN_ENABLED")
+    key("F8", "option37")
+    SlashCmdList.BLIPKIT("disable dialogkey")
+    assert(not keyboard.shown)
+    key("F8")
+    SlashCmdList.BLIPKIT("enable dialogkey")
+    key("F8", "option37")
+    SlashCmdList.BLIPKIT("dialogkey key off")
+    assert(not keyboard.shown and BlipKitDB.modules.dialogkey.key == false)
+    SlashCmdList.BLIPKIT("dialogkey numberkeys")
+    key("1", "available17")
+    SlashCmdList.BLIPKIT("dialogkey key space")
+    QuestFrame, QuestFrameAcceptButton, QuestFrameCompleteButton, QuestFrameCompleteQuestButton = nil, nil, nil, nil
+    QuestFrameRewardPanel, QuestFrameGreetingPanel, QuestTitleButton1, QuestTitleButton2 = nil, nil, nil, nil
+    QuestInfoFrame, GetNumQuestChoices, StaticPopup1, StaticPopup1Button1, StaticPopup4 = nil, nil, nil, nil, nil
+    GossipFrame, C_GossipInfo = nil, nil
+    print("Mock runtime: DialogKey quest, popup, gossip, input pass-through and settings passed")
+end
 
 playerBank = true
 event("BANKFRAME_OPENED")
@@ -445,7 +868,7 @@ SlashCmdList.BLIPKIT("status")
 SlashCmdList.BLIPKIT("debug item:13177")
 _G.print = rawPrint
 local output = table.concat(log, "\n")
-assert(output:find("BlipKit 1.0.0", 1, true) and output:find("FLB: configured", 1, true))
+assert(output:find("BlipKit 1.1.0", 1, true) and output:find("FLB: configured", 1, true))
 assert(output:find("Feral Bear [FLB line 3 (bank)]: score 70.70, gain -1.60 | no badge", 1, true))
 print("Mock runtime: collar and shoulders use one provider; tooltip and diagnostics agree with badges")
 
@@ -1098,3 +1521,232 @@ do
     assert(shown(sealIcons) == deIcon, "manual refresh also uses the latest TSM values")
     print("Mock runtime: Seal of Rivendare gets DE after delayed quality, ignores absent AH price, and refreshes TSM prices")
 end
+
+local function testKillIndicator()
+    local function widget(parent)
+        local frame = { parent = parent, children = {}, textures = {}, level = 4, strata = "MEDIUM", shown = true,
+            width = 100, height = 20, points = {}, hooks = {} }
+        if parent then table.insert(parent.children, frame) end
+        function frame:SetAllPoints(anchor) self.anchor = anchor end
+        function frame:ClearAllPoints() self.points = {} end
+        function frame:SetPoint(...) self.points[#self.points + 1] = { ... } end
+        function frame:SetWidth(width) self.width = width end
+        function frame:SetHeight(height) self.height = height end
+        function frame:GetWidth() return self.width end
+        function frame:GetHeight() return self.height end
+        function frame:SetFrameStrata(strata) self.strata = strata end
+        function frame:GetFrameStrata() return self.strata end
+        function frame:SetFrameLevel(level) self.level = level end
+        function frame:GetFrameLevel() return self.level end
+        function frame:GetOrientation() return self.orientation or "HORIZONTAL" end
+        function frame:GetReverseFill() return self.reverse end
+        function frame:GetChildren() return (unpack or table.unpack)(self.children) end
+        function frame:HookScript(script, callback) self.hooks[script] = callback end
+        function frame:SetShown(shown) self.shown = shown end
+        function frame:Show() self.shown = true end
+        function frame:Hide() self.shown = false end
+        function frame:IsShown() return self.shown end
+        function frame:IsVisible() return self.shown end
+        function frame:IsForbidden() return self.forbidden end
+        function frame:SetColorTexture() end
+        function frame:SetAlpha(alpha) self.alpha = alpha end
+        function frame:CreateTexture(_, layer)
+            local texture = widget()
+            self.textures[layer] = texture
+            return texture
+        end
+        return frame
+    end
+
+    local originalCreateFrame = CreateFrame
+    CreateFrame = function(kind, name, parent, ...)
+        if parent and parent.hooks then return widget(parent) end
+        return originalCreateFrame(kind, name, parent, ...)
+    end
+    local units, plates = {}, {}
+    UnitCanAttack = function(_, unit) return units[unit] and not units[unit].unattackable end
+    UnitIsEnemy = function(_, unit) return units[unit] and not units[unit].neutral end
+    UnitHealth = function(unit) return units[unit].health end
+    UnitHealthMax = function(unit) return units[unit].maximum end
+    UnitIsDeadOrGhost = function(unit) return units[unit].dead end
+    C_NamePlate = { GetNamePlateForUnit = function(unit) return plates[unit] end }
+    local target, plate = widget(), widget()
+    TargetFrame = { TargetFrameContent = { TargetFrameContentMain = { HealthBarsContainer = { HealthBar = target } } } }
+    local stockBar = widget(plate)
+    plate.UnitFrame = { HealthBarsContainer = { healthBar = stockBar } }
+    local existingBarOverlay = widget(stockBar)
+    existingBarOverlay:SetFrameLevel(7)
+    units.target = { health = 35, maximum = 100 }
+    units.nameplate1 = { health = 20, maximum = 100 }
+    plates.nameplate1 = plate
+    event("PLAYER_ENTERING_WORLD")
+    event("NAME_PLATE_UNIT_ADDED", "nameplate1")
+
+    local settings = BlipKitDB.modules.killindicator
+    local targetOverlay, plateOverlay = target.children[1], stockBar.children[2]
+    assert(settings.enabled and settings.threshold == 20 and targetOverlay.shown and plateOverlay.shown)
+    assert(plateOverlay.parent == stockBar and plateOverlay.strata == stockBar.strata and plateOverlay.level == 8)
+    assert(targetOverlay.textures.OVERLAY.points[1][4] == 20 and not targetOverlay.textures.ARTWORK.shown)
+    assert(plateOverlay.textures.ARTWORK.shown, "exact threshold highlights the nameplate")
+
+    local secret = {}
+    issecretvalue = function(value) return rawequal(value, secret) end
+    units.nameplate1.health = secret
+    event("UNIT_HEALTH", "nameplate1")
+    assert(plateOverlay.shown and not plateOverlay.textures.ARTWORK.shown, "secret health hides only the highlight")
+    units.nameplate1.health, units.nameplate1.maximum = 20, secret
+    event("UNIT_MAXHEALTH", "nameplate1")
+    assert(plateOverlay.shown and not plateOverlay.textures.ARTWORK.shown, "secret max health hides only the highlight")
+    units.nameplate1.maximum = 100
+    event("UNIT_MAXHEALTH", "nameplate1")
+    assert(plateOverlay.textures.ARTWORK.shown, "highlight returns once both values are readable")
+
+    do
+        local visible, transparent, builds, percentCalls = {}, {}, 0, 0
+        issecretvalue = function(value) return value == secret or value == visible or value == transparent end
+        Enum.LuaCurveType = { Step = 1 }
+        C_CurveUtil = { CreateCurve = function()
+            builds = builds + 1
+            local points = {}
+            return {
+                SetType = function(_, kind) assert(kind == Enum.LuaCurveType.Step) end,
+                AddPoint = function(_, x, y) points[#points + 1] = { x, y } end,
+                Evaluate = function(_, x)
+                    local y = points[1][2]
+                    for _, point in ipairs(points) do
+                        if x < point[1] then break end
+                        y = point[2]
+                    end
+                    return y
+                end,
+            }
+        end }
+        UnitHealthPercent = function(unit, predicted, curve)
+            assert(predicted and (issecretvalue(units[unit].health) or issecretvalue(units[unit].maximum)))
+            percentCalls = percentCalls + 1
+            return curve:Evaluate(units[unit].ratio) == 1 and visible or transparent
+        end
+        local mob, tint = units.nameplate1, plateOverlay.textures.ARTWORK
+        mob.health, mob.ratio = secret, 0.19
+        event("UNIT_HEALTH", "nameplate1")
+        assert(tint.shown and rawequal(tint.alpha, visible), "secret sub-threshold alpha is passed directly to the texture")
+        mob.ratio = 0.20
+        event("UNIT_HEALTH", "nameplate1")
+        assert(rawequal(tint.alpha, visible), "the secret path highlights exact threshold health")
+        mob.health, mob.maximum, mob.ratio = 21, secret, 0.21
+        event("UNIT_MAXHEALTH", "nameplate1")
+        assert(plateOverlay.shown and rawequal(tint.alpha, transparent) and builds == 1,
+            "secret max health can clear the highlight without hiding the tick or rebuilding the curve")
+        SlashCmdList.BLIPKIT("killindicator 35")
+        assert(rawequal(tint.alpha, visible) and builds == 2, "threshold changes rebuild the secret curve immediately")
+        mob.dead = true
+        event("UNIT_HEALTH", "nameplate1")
+        assert(not plateOverlay.shown and percentCalls == 4, "dead units do not use the secret highlight")
+        mob.dead, mob.health, mob.maximum = false, 21, 100
+        event("UNIT_MAXHEALTH", "nameplate1")
+        assert(plateOverlay.shown and tint.shown and tint.alpha == 1 and percentCalls == 4,
+            "returning to readable health clears secret alpha and uses plain comparison")
+        SlashCmdList.BLIPKIT("killindicator reset")
+        print("Mock runtime: secret health drives texture alpha through a cached threshold curve")
+    end
+
+    local getStrata, getLevel = target.GetFrameStrata, target.GetFrameLevel
+    target.GetFrameStrata = function() return secret end
+    target.GetFrameLevel = function() return secret end
+    existingBarOverlay.GetFrameLevel = function() return secret end
+    event("PLAYER_TARGET_CHANGED")
+    assert(targetOverlay.shown and targetOverlay.strata == "HIGH" and targetOverlay.level == 50,
+        "secret parent layering uses safe fallback values")
+    assert(plateOverlay.shown and plateOverlay.strata == "MEDIUM" and plateOverlay.level == 50,
+        "secret child layering does not prevent drawing the tick")
+    existingBarOverlay.GetFrameLevel = getLevel
+    target.GetFrameStrata = getStrata
+    target.GetFrameLevel = function() error("bar became unavailable") end
+    assert(plateOverlay.level == 50)
+    event("PLAYER_TARGET_CHANGED")
+    assert(not targetOverlay.shown and plateOverlay.shown and plateOverlay.level == 8,
+        "an inaccessible target bar does not abort the nameplate refresh")
+    target.GetFrameLevel = getLevel
+
+    SlashCmdList.BLIPKIT("killindicator 35")
+    assert(settings.threshold == 35 and targetOverlay.textures.OVERLAY.points[1][4] == 35
+        and targetOverlay.textures.ARTWORK.shown, "setting a threshold updates both bars without waiting for health")
+    SlashCmdList.BLIPKIT("killindicator 35.5")
+    assert(settings.threshold == 35, "only whole percentages are saved")
+    target:SetWidth(200)
+    target.hooks.OnSizeChanged()
+    assert(targetOverlay.textures.OVERLAY.points[1][4] == 70, "the marker follows a resized bar")
+    target:SetWidth(secret)
+    target.hooks.OnSizeChanged()
+    assert(not targetOverlay.textures.OVERLAY.shown, "secret dimensions hide the tick instead of aborting layout")
+    target:SetWidth(200)
+    target.hooks.OnSizeChanged()
+    assert(targetOverlay.textures.OVERLAY.shown, "the tick returns once its size is readable")
+    units.target.health = 36
+    event("UNIT_HEALTH", "target")
+    assert(targetOverlay.shown and not targetOverlay.textures.ARTWORK.shown, "healing hides just the highlight")
+    units.target.maximum = 200
+    event("UNIT_MAXHEALTH", "target")
+    assert(targetOverlay.textures.ARTWORK.shown, "max health changes the effective percentage")
+    units.nameplate1.health = 0
+    event("UNIT_HEALTH", "nameplate1")
+    assert(not plateOverlay.shown, "dead units have no indicator")
+
+    units.target = { health = 20, maximum = 100, neutral = true }
+    event("PLAYER_TARGET_CHANGED")
+    assert(not targetOverlay.shown, "attackable but non-hostile targets have no indicator")
+    units.target.neutral, units.target.unattackable = false, true
+    event("UNIT_FACTION", "target")
+    assert(not targetOverlay.shown, "hostile but unattackable targets have no indicator")
+    units.target.unattackable = false
+    event("UNIT_FLAGS", "target")
+    assert(targetOverlay.shown, "hostility and attackability are reevaluated")
+    units.target = nil
+    event("PLAYER_TARGET_CHANGED")
+    assert(not targetOverlay.shown, "clearing the target hides the overlay")
+
+    event("NAME_PLATE_UNIT_REMOVED", "nameplate1")
+    assert(not plateOverlay.shown)
+    plates.nameplate1, plates.nameplate2 = nil, plate
+    units.nameplate2 = { health = 80, maximum = 100 }
+    stockBar:SetFrameStrata("HIGH")
+    stockBar:SetFrameLevel(10)
+    event("NAME_PLATE_UNIT_ADDED", "nameplate2")
+    assert(#stockBar.children == 2 and plateOverlay.shown and not plateOverlay.textures.ARTWORK.shown
+        and plateOverlay.strata == "HIGH" and plateOverlay.level == 11, "reused bars retain one overlay and refresh layering")
+    units.nameplate2.health = 10
+    event("UNIT_HEALTH", "nameplate2")
+    event("NAME_PLATE_UNIT_REMOVED", "nameplate2")
+    assert(not plateOverlay.shown, "removal hides a visible highlight")
+
+    local euiPlate = widget(plate)
+    euiPlate.nameplate, euiPlate.health = plate, widget(euiPlate)
+    local euiTarget = widget()
+    euiTarget.Health = widget(euiTarget)
+    euiTarget.Health.orientation, euiTarget.Health.reverse = "VERTICAL", true
+    EllesmereUIUnitFrames_Target = euiTarget
+    units.target = units.nameplate2
+    event("PLAYER_TARGET_CHANGED")
+    event("NAME_PLATE_UNIT_ADDED", "nameplate2")
+    local euiTargetOverlay, euiPlateOverlay = euiTarget.Health.children[1], euiPlate.health.children[1]
+    assert(euiTargetOverlay.shown and euiPlateOverlay.shown and not targetOverlay.shown and not plateOverlay.shown,
+        "EllesmereUI health bars take precedence over Blizzard bars")
+    assert(euiTargetOverlay.textures.OVERLAY.points[1][5] == 13, "the marker respects reversed vertical fill")
+    SlashCmdList.BLIPKIT("disable killindicator")
+    assert(not settings.enabled and not euiTargetOverlay.shown and not euiPlateOverlay.shown)
+    event("UNIT_HEALTH", "nameplate2")
+    assert(not euiPlateOverlay.shown)
+    SlashCmdList.BLIPKIT("enable killindicator")
+    assert(settings.enabled and euiTargetOverlay.shown and euiPlateOverlay.shown and settings.threshold == 35)
+    SlashCmdList.BLIPKIT("toggle")
+    assert(euiTargetOverlay.shown and euiPlateOverlay.shown, "item marker toggles leave the health overlays alone")
+    SlashCmdList.BLIPKIT("killindicator reset")
+    assert(settings.threshold == 20)
+    plate.forbidden = true
+    event("NAME_PLATE_UNIT_ADDED", "nameplate2")
+    assert(not euiPlateOverlay.shown, "forbidden plates are skipped")
+    print("Mock runtime: kill threshold, secret health and layers, independent refreshes, nameplate reuse and toggles passed")
+end
+
+testKillIndicator()
+dofile("tests/procs.lua")

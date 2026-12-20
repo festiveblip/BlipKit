@@ -8,16 +8,17 @@ In WoWUp, choose **Install from URL** and enter `https://github.com/festiveblip/
 
 ## Modules and commands
 
-All modules are enabled by default. Run `/bk modules` to list them and `/bk enable <module>` or `/bk disable <module>` to change one: `gear` (Gear Upgrades), `tsm` (TSM Markers), or `dungeons` (Dungeon Browser). Choices are saved per character. The browser can still compare against owned gear when gear badges are disabled. Every `/bk` command also works with `/blip`.
+All modules are enabled by default. Run `/bk modules` to list the toggleable modules and `/bk enable <module>` or `/bk disable <module>` to change one: `gear` (Gear Upgrades), `tsm` (TSM Markers), `dungeons` (Dungeon Browser), `dialogkey` (DialogKey), `procs` (Proc Alerts), `killindicator` (Kill Indicator), `trinkets` (Trinket Menu), or `fishing` (Fishing). Sparkles is always on. Choices are saved per character. The browser can still compare against owned gear when gear badges are disabled. Every `/bk` command also works with `/blip`.
 
-- `/bk toggle` (or just `/bk`) suspends or resumes both kinds of markers and their tooltip lines without changing individual module settings. It does not disable the Dungeon Browser.
+- `/bk toggle` (or just `/bk`) suspends or resumes both kinds of item markers and their tooltip lines without changing individual module settings or disabling other features.
 - `/bk refresh` rescores with current weights and the latest accessible bank contents, and refreshes TSM prices. Closing the bank retains the last scanned contents; reopen it after bank changes made on another character.
 - `/bk status` shows the version, marker state, and scoring provider for each spec.
 - `/bk debug <item link>` shows the item's scores and competing owned items, plus TSM group, expiration count, limits, and watch diagnostics, even for non-gear items. Open the bag or bank containing the item first to include the button's binding status.
+- `/bk trinkets` (or `/bk tm`) toggles the Trinket Menu. Left-click an equipped trinket to use it, or hover its slot to pick a replacement from your bags. Swaps selected in combat are queued until combat ends; right-click the slot to cancel. Use `lock` / `unlock` to control dragging, `orient` to rotate, or `reset` to restore the default position.
 
 ## Markers
 
-- **Spec icons along the bottom:** a bag or bank item gets a Starfall icon for Balance, a Cat Form icon for Feral Cat, and a Bear Form icon for Feral Bear. Hover to see the matching specs. Forever Leveling BiS supplies the verdict when installed; otherwise, the addon compares equipped gear, bags, and cached bank itself. It never equips, moves, or sells anything.
+- **Spec icons along the bottom:** a bag or bank item gets a Starfall icon for Balance, a Cat Form icon for Feral Cat, and a Bear Form icon for Feral Bear. Hover to see the matching specs. Forever Leveling BiS supplies the verdict when installed; otherwise, the addon compares equipped gear, bags, and cached bank itself. Gear Upgrades never equips, moves, or sells anything.
 - **Character sheet and Alt-hover:** hold Alt over a slot to see the same badges and TSM markers on its equipment alternatives. Equipped badges are at the top of the slot, or at the bottom if EllesmereUI puts item levels at the top. Equipped items can get the Disenchant icon, but never the coin or watch. Other players' Inspect slots are unchanged.
 - **Best owned:** bag, bank, character-sheet, and Alt-hover badges identify one best owned setup per spec, not every item that beats what's equipped. Rings and trinkets can each have at most two winners.
 - **Item data:** disenchant markers update when delayed quality data arrives. Cosmetic gear, including Green Winter Hat, is excluded from upgrade scoring. Unresolved items do not cause repeated load requests and inventory refreshes.
@@ -53,10 +54,49 @@ edlsh's ForeverBiS v3.10.0 does not publish rankings or a multi-spec tracking se
 
 This is an item-score comparison, not a simulator: it does not optimize full-set bonuses or stat caps, enchantment effects on ordinary items, or special effects absent from its dataset. It does not reproduce all of ForeverBiS's source and pick logic. Bank items that cannot currently be read or equipped cannot be reliably ranked; first visit the bank and refresh if the client is still loading item data.
 
+## Sparkles
+
+Sparkles is always on and is not affected by `/bk toggle` or module commands. It keeps the native quest-loot sparkle setting on after graphics changes without changing your outline mode. As you approach an interactable object, the game picks one nearby interaction target. Sparkles keeps its native interaction icon and adds the object's name above it; herbs, ore and quest objects also get green, copper and gold glints. The glints dim out of reach and turn grey when the game reports an in-range object you can't use.
+
+While Fishing Mode is active, Fishing controls soft targeting and Sparkles hides its custom effects. Native quest-loot sparkles stay enabled.
+
+Sparkles forces the client interaction-targeting settings it needs. Its custom effects are suspended in combat. It pauses soft targeting around living units that could receive a spell, but leaves the Interact Key available for non-attackable NPCs such as vendors outside combat. It also pauses soft targeting when entering combat if the client still allows the change; it never writes settings during combat lockdown. It doesn't reveal distant nodes or interact for you. Disable the standalone sparkle addons to avoid conflicting settings or duplicate glints.
+
+Inspired by [Forever Loot Sparkles](https://github.com/svengabr/ForeverLootSparkles) by conoar (GPL-3.0) and [Forever Loot Sparkles: Herbs & Ores](https://github.com/N3zr0k/ForeverLootSparkles_Coloring) by N3zr0k (GPL-3.0-or-later). Neither is required.
+
+## DialogKey
+
+Press Space to use the primary button on a quest or confirmation dialog, or to choose the first gossip option. Press 1–9 to choose an NPC dialog entry or to select a quest reward without turning in the quest. DialogKey leaves keys alone while typing, in combat, or when the dialog has no usable action for that key.
+
+Use `/bk dialogkey` to see your settings, `/bk dialogkey key F8` to change the primary key (or `key off` to turn it off), and `/bk dialogkey numberkeys` to toggle numeric choices.
+
+## Proc Alerts
+
+`/bk procs` (or `/bk proc`) opens the per-character settings. Alerts show icons and remaining time for active player buffs, emphasizing Clearcasting by default. The other presets are Nature's Grace, Predator's Swiftness (also matches Predatory Strikes), Shadow Trance, and Quick Shots. You can change size, opacity, labels, combat-only display, and which procs show a timer or play a sound. Sound requires both **Play Sound** and the proc's **Sound** checkbox; an active buff refresh does not replay it.
+
+- `/bk procs test` previews Clearcasting for six seconds.
+- `/bk procs unlock` lets you drag the alert anchor; `/bk procs lock` makes it click-through again.
+- `/bk procs add <spell name or ID>` and `/bk procs remove <spell name or ID>` manage custom buffs. Use the settings to turn presets off.
+- `/bk procs reset` restores defaults, including position and the watch list.
+
+## Kill Indicator
+
+Hostile, attackable units get a gold tick on their nameplate health bar and, when targeted, on the target frame's health bar. The bar gains an orange tint at or below the tick. This works with Blizzard and EllesmereUI health bars.
+
+The default threshold is 20%. Use `/bk killindicator` to check it, `/bk killindicator 35` (any whole percent from 1 to 99) to change it for this character, or `/bk killindicator reset` to restore 20%. The indicator shows a health threshold, not whether a particular ability is available.
+
+## Fishing
+
+Two-keybind, Angleur-style one-button fishing:
+
+- **Toggle keybind:** bind **Toggle Fishing Mode** under **Key Bindings -> AddOns -> BlipKit** (or run `/bk fishing togglekey <KEY>` or `/bk fishing`). Turning Fishing Mode on swaps in your best fishing pole and fishing gear (saving both main hand and off-hand), enables Soft Target Interact CVars (`SoftTargetInteract`, `SoftTargetInteractArc`, `SoftTargetInteractRange`) and auto-loot, and activates the one-button action override. Turning it off releases the override, restores CVars, and re-equips your previous gear.
+- **Cast / Catch keybind:** defaults to `MOUSEWHEELDOWN` (change with `/bk fishing key <KEY>`, supporting mouse wheel and modifiers). While Fishing Mode is on, the key casts Fishing when idle and switches to `INTERACTTARGET` while channeling to reel in the bobber, pausing automatically while mounted, shapeshifted into Travel/Aquatic/Flight form, swimming, dead, or in combat.
+- **Custom fishing gear:** auto-detects carried fishing poles (including WoW: Forever poles) and known fishing hats/boots by default. Use `/bk fishing save [slots]` (e.g. `/bk fishing save head hands feet`) to include enchanted items, `/bk fishing clear` to return to auto-detect, `/bk fishing hud` to toggle the draggable status badge, and `/bk fishing status` to inspect current bindings.
+
 ## Development
 
 Add a Lua file to `BlipKit/BlipKit.toc` and call `ns.RegisterModule(id, { name = "…", init = …, setEnabled = …, commands = … })` to add a module. The core owns slash dispatch and persistence; `init(settings)` can initialize defaults and `setEnabled(enabled)` can update UI immediately. Modules can subscribe through `ns.OnEvent` and `ns.OnRefresh`, and use `ns.IsEnabled(id)` to gate their work.
 
-Run `lua tests/rules.lua` and `lua tests/runtime.lua` from the repo root.
+From the repo root, run `texlua tests/rules.lua`, `texlua tests/runtime.lua`, `texlua tests/procs.lua`, `texlua tests/trinkets.lua`, and `texlua tests/fishing.lua`.
 
 **Data from ForeverDB.net (https://foreverdb.net)** — pinned to edlsh's v3.10.0 bundled snapshot, client build 1.60.1.71346, ForeverDB data version 2026-12-11.9e8e42fc, ForeverDB Helper 1.11.0. `Data/Gear.lua`, `Data/GearSources.lua`, `Data/Loot.lua`, and `Data/HelperGear.lua` (upstream Helper/Gear.lua) are shipped unchanged. See `Data/LICENSE.txt`, `Data/NOTICE.txt`, and `Data/COPYING.txt` for GPL-3.0 and attribution terms. BlipKit source is distributed under GPL-3.0.

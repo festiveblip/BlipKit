@@ -1,10 +1,10 @@
 ## Interface: 16001
 ## AllowLoadGameType: camelot
 ## Title: BlipKit
-## Notes: Gear upgrades, TSM item markers, and a dungeon browser
+## Notes: Gear upgrades, TSM markers, dungeon browser, dialog keys, proc alerts, kill indicators, trinkets, fishing, and sparkles
 ## Author: festiveblip
-## Version: 1.0.0
-## OptionalDeps: ForeverBiS, ForeverLevelingBiS, EllesmereUI, EllesmereUIBags, EUIStandaloneBags, TradeSkillMaster
+## Version: 1.1.0
+## OptionalDeps: ForeverBiS, ForeverLevelingBiS, EllesmereUI, EllesmereUIBags, EUIStandaloneBags, TradeSkillMaster, EllesmereUINameplates, EllesmereUIUnitFrames
 ## SavedVariablesPerCharacter: BlipKitDB
 ## X-Credits: Data from ForeverDB.net (https://foreverdb.net)
 
@@ -21,5 +21,11 @@ TSMMarkers.lua
 GearUpgrades.lua
 DungeonLoot.lua
 Dungeons.lua
+DialogKey.lua
 Overlay.lua
 Surfaces.lua
+ProcAlerts.lua
+KillIndicator.lua
+TrinketMenu.lua
+Fishing.lua
+Sparkles.lua

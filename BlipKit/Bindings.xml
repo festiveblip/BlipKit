@@ -1,0 +1,5 @@
+<Bindings>
+    <Binding name="BLIPKIT_FISHING_TOGGLE" header="BLIPKIT" category="ADDONS">
+        BlipKit_ToggleFishing()
+    </Binding>
+</Bindings>
