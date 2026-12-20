@@ -1,0 +1,25 @@
+## Interface: 16001
+## AllowLoadGameType: camelot
+## Title: BlipKit
+## Notes: Gear upgrades, TSM item markers, and a dungeon browser
+## Author: festiveblip
+## Version: 1.0.0
+## OptionalDeps: ForeverBiS, ForeverLevelingBiS, EllesmereUI, EllesmereUIBags, EUIStandaloneBags, TradeSkillMaster
+## SavedVariablesPerCharacter: BlipKitDB
+## X-Credits: Data from ForeverDB.net (https://foreverdb.net)
+
+Core.lua
+Data\Gear.lua
+Data\GearSources.lua
+Data\Loot.lua
+Data\HelperGear.lua
+Rules.lua
+Scoring.lua
+Items.lua
+TSM.lua
+TSMMarkers.lua
+GearUpgrades.lua
+DungeonLoot.lua
+Dungeons.lua
+Overlay.lua
+Surfaces.lua

@@ -1,2 +1,62 @@
 # BlipKit
-Modular WoW: Forever utility addon
+
+A modular utility kit for **WoW: Forever 1.60.1**.
+
+## Install
+
+In WoWUp, choose **Install from URL** and enter `https://github.com/festiveblip/BlipKit`. For manual installation, unzip the versioned release into `World of Warcraft/<Forever client>/Interface/AddOns`; the resulting path should be `BlipKit/BlipKit.toc` under AddOns. Enable BlipKit, reload, and open your bank once to build the per-character inventory snapshot.
+
+## Modules and commands
+
+All modules are enabled by default. Run `/bk modules` to list them and `/bk enable <module>` or `/bk disable <module>` to change one: `gear` (Gear Upgrades), `tsm` (TSM Markers), or `dungeons` (Dungeon Browser). Choices are saved per character. The browser can still compare against owned gear when gear badges are disabled. Every `/bk` command also works with `/blip`.
+
+- `/bk toggle` (or just `/bk`) suspends or resumes both kinds of markers and their tooltip lines without changing individual module settings. It does not disable the Dungeon Browser.
+- `/bk refresh` rescores with current weights and the latest accessible bank contents, and refreshes TSM prices. Closing the bank retains the last scanned contents; reopen it after bank changes made on another character.
+- `/bk status` shows the version, marker state, and scoring provider for each spec.
+- `/bk debug <item link>` shows the item's scores and competing owned items, plus TSM group, expiration count, limits, and watch diagnostics, even for non-gear items. Open the bag or bank containing the item first to include the button's binding status.
+
+## Markers
+
+- **Spec icons along the bottom:** a bag or bank item gets a Starfall icon for Balance, a Cat Form icon for Feral Cat, and a Bear Form icon for Feral Bear. Hover to see the matching specs. Forever Leveling BiS supplies the verdict when installed; otherwise, the addon compares equipped gear, bags, and cached bank itself. It never equips, moves, or sells anything.
+- **Character sheet and Alt-hover:** hold Alt over a slot to see the same badges and TSM markers on its equipment alternatives. Equipped badges are at the top of the slot, or at the bottom if EllesmereUI puts item levels at the top. Equipped items can get the Disenchant icon, but never the coin or watch. Other players' Inspect slots are unchanged.
+- **Best owned:** bag, bank, character-sheet, and Alt-hover badges identify one best owned setup per spec, not every item that beats what's equipped. Rings and trinkets can each have at most two winners.
+- **Item data:** disenchant markers update when delayed quality data arrives. Cosmetic gear, including Green Winter Hat, is excluded from upgrade scoring. Unresolved items do not cause repeated load requests and inventory refreshes.
+- **Coin, top right:** an unbound item has a positive TSM `DBMarket` at or below 110% of its positive `VendorSell` value. The tooltip explains the marker. No usable TSM prices means no coin; it is not a sale recommendation and does not flag high-value items.
+- **Disenchant icon, top right:** TSM's `Destroy` value must beat `VendorSell`. For unbound gear it must also beat a usable `DBMarket` value. Soulbound gear and bind-on-pickup rewards skip the AH comparison. The icon replaces the coin when both qualify, never appears with a spec badge, and shows the relevant values in the tooltip.
+- **Pocket watch, right side:** a known unbound item has met or exceeded the Max Expires limit for every enabled Auctioning operation assigned to its TSM group. Items without an explicit group use the Base Group's operations, just as they do in a TSM post scan. A zero limit means that operation can still post, so there is no watch. Hover for the count and highest applicable limit. The watch can appear alongside the coin or Disenchant icon.
+
+The bag/bank overlay uses the EllesmereUI v10.1.4 painter API (suite or standalone). With no Ellesmere bag painter, the addon falls back to Blizzard's standard **bag** buttons; it does not paint the stock bank.
+
+The watch reads TSM's live `NumExpires` price source: expired **units** since the last recorded non-vendor sale, not cancelled auctions. TSM drops expiration records older than 180 days when it loads its ledger. TSM 4.15.13 has public item, group, profile and price APIs but no public operation API, so the watch reads the active group's operation settings from `TradeSkillMasterDB` without modifying them. A TSM update that changes this layout may hide the watch. After editing operations, use `/bk refresh` to update visible icons.
+
+Loot rolls, the loot window, merchants and buyback, quest item rewards, the first item shown on an inbox row, open-mail attachments, and incoming trade slots show specs for gear that would improve the comparison setup if acquired. Each offer is compared as a new copy. Unusable items are not marked as upgrades. Vendor coins on these panels are limited to loot known to remain unbound and incoming tradable items; the coin does not assess merchant or buyback prices.
+
+## Dungeon Browser
+
+Use `/bk dungeons` (or `/bk dg`) and select a dungeon or raid to see upgrades grouped by boss. To open an instance directly, use `/bk dg <exact dungeon or raid name>`. Hover an item for its normal tooltip. Each icon and gain shows how a new copy compares with your best owned gear for that spec. The browser requires Forever Leveling BiS (FLB) and updates as item data loads.
+
+The browser combines FLB's named dungeon/raid drop sources for known item IDs with confirmed Forever drops from the bundled ForeverDB loot snapshot, including explicitly identified instance trash. It does not assume Classic drop tables or list unconfirmed clues, so an instance with incomplete source data may omit drops.
+
+The selector has separate **Dungeons** and **Raids** sections, each sorted by minimum then maximum level. Dire Maul, Stratholme, Blackrock Spire, and Scarlet Monastery have separate wing entries. Boss and rare drops appear in their wing; instance-wide trash is listed under each wing. Ranges come from ForeverDB's loot and wing data, with missing instance ranges filled from FLB's Forever instance data.
+
+## Scoring
+
+The multi-spec tooltip headed **Forever Leveling BiS** comes from Thunder's addon, not edlsh's **ForeverBiS**. With Forever Leveling BiS API v4 or newer, BlipKit uses the first configured line for each of Balance, Feral Cat, and Feral Bear. It uses [FLB's API](https://github.com/thunder426/ForeverLevelingBiS-API) to check eligibility and score original item links, including random suffixes.
+
+Best-owned badges and tooltip lines use the same selection across equipped gear, bags, and the last scanned bank, regardless of FLB's tooltip comparison scope. Ties favor equipped gear, then bag and bank order. Rings and trinkets honor unique-equip limits. Missing spec lines get no badges; a known-slot item that's still loading can delay that slot's badges. Only when a compatible FLB API is absent do we use the bundled scoring below.
+
+Dungeon drops and acquisition badges (loot, merchant, quest, mail, and trade) compare a new copy against the best eligible gear across equipped items, bags, and the last scanned bank, even if FLB's own tooltip compares against worn gear. FLB's public API does not let us override that tooltip scope, so we use its verdict to check eligibility and its per-item scores to calculate the gain. Rings and trinkets compare against the best compatible pair, including unique-equip limits within the pair. These gains compare slot scores, not full-set bonuses or cross-slot effects.
+
+For Druid weapons and held off-hands, BlipKit compares whole setups: a two-hander on its own, or a main hand plus the best usable off-hand. It uses FLB's verdict to check eligibility and its item scores from the same configured spec line for both setups. The upgrade gain is relative to the best weapon setup across equipped gear, bags, and the last scanned bank. A carried weapon can also be badged when it participates in that best setup. The sum of FLB item scores is not a full loadout simulation; it may differ from FLB's tooltip gain, which can model set changes.
+
+edlsh's ForeverBiS v3.10.0 does not publish rankings or a multi-spec tracking setting. This companion enables the three Druid profiles above and reads the saved ForeverBiS weight mode when present; otherwise it uses Leveling below 60 and PvE at 60. Balance and Bear use the pinned ForeverDB Balance/Feral Combat weights, packed gear stats and effects, and published ladder scores where those meaningfully differ from the reconstructed score. Gear need not be on the ladder to be compared. Feral Cat uses the separately published [ForeverDB Cat simulator](https://foreverdb.net/sim/druid/feral) profile (AP scale), not Bear weights. Cat has one profile regardless of mode. If the pinned snapshot lacks an item, the addon falls back to mapped client item stats. For random suffixes it compares the unenchanted item-link stats to the base item's stats. If the client stat table omits the suffix's spell damage or spell power, the addon also checks the item tooltip.
+
+This is an item-score comparison, not a simulator: it does not optimize full-set bonuses or stat caps, enchantment effects on ordinary items, or special effects absent from its dataset. It does not reproduce all of ForeverBiS's source and pick logic. Bank items that cannot currently be read or equipped cannot be reliably ranked; first visit the bank and refresh if the client is still loading item data.
+
+## Development
+
+Add a Lua file to `BlipKit/BlipKit.toc` and call `ns.RegisterModule(id, { name = "…", init = …, setEnabled = …, commands = … })` to add a module. The core owns slash dispatch and persistence; `init(settings)` can initialize defaults and `setEnabled(enabled)` can update UI immediately. Modules can subscribe through `ns.OnEvent` and `ns.OnRefresh`, and use `ns.IsEnabled(id)` to gate their work.
+
+Run `lua tests/rules.lua` and `lua tests/runtime.lua` from the repo root.
+
+**Data from ForeverDB.net (https://foreverdb.net)** — pinned to edlsh's v3.10.0 bundled snapshot, client build 1.60.1.71346, ForeverDB data version 2026-12-11.9e8e42fc, ForeverDB Helper 1.11.0. `Data/Gear.lua`, `Data/GearSources.lua`, `Data/Loot.lua`, and `Data/HelperGear.lua` (upstream Helper/Gear.lua) are shipped unchanged. See `Data/LICENSE.txt`, `Data/NOTICE.txt`, and `Data/COPYING.txt` for GPL-3.0 and attribution terms. BlipKit source is distributed under GPL-3.0.

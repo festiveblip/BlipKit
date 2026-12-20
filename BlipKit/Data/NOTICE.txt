@@ -1,0 +1,62 @@
+ForeverDB Helper - where each part of this addon comes from, and under which terms
+================================================================================
+
+The licence is in LICENSE.txt (GPL-3.0 with an attribution term) and the GPL's
+full text in COPYING.txt. In short: you may reuse this addon and its data, but
+keep the notices in the files, and credit "Data from ForeverDB.net
+(https://foreverdb.net)" where your work lists its credits and sources.
+
+1. ForeverDB.net's code
+   Every file outside Data/ and Media/ (*.lua, *.xml, *.toc), and Media/*.tga.
+   Copyright (C) 2026 ForeverDB.net. GPL-3.0 with the attribution term.
+
+2. ForeverDB.net's data (Data/*.lua)
+   Every data file starts with the line
+     -- Data: ForeverDB.net (https://foreverdb.net), build <client build>. ...
+   The data is labelled by where it comes from, in the files and in the addon:
+   - Seen in Forever: what ForeverDB players' addons recorded in WoW Forever and
+     uploaded to ForeverDB.net (loot players saw, where scrolls and items were
+     found, kill times, players' tips). Copyright (C) 2026 ForeverDB.net.
+   - ForeverDB.net's own work: gear scoring and stat weights, best-in-slot
+     lists, profession leveling routes, guides and texts.
+     Copyright (C) 2026 ForeverDB.net.
+   - The WoW Forever client: names and numbers read from the game's own tables.
+     These are Blizzard Entertainment's; ForeverDB.net claims nothing in them
+     beyond its selection and arrangement.
+   - Classic data: see 3.
+   Both copyrighted parts above are under GPL-3.0 with the attribution term in
+   LICENSE.txt.
+
+3. Classic data from CMaNGOS classic-db (GPL-3.0)
+   Upstream: https://github.com/cmangos/classic-db, the open World of Warcraft
+   Classic 1.12 world database, Copyright (C) the CMaNGOS project and its
+   contributors, licensed under the GNU General Public License v3.0. Thank you
+   to the CMaNGOS project.
+   - Data/Classic.lua is derived from it as a whole.
+   - Data/Professions.lua (trainers, recipe sources, spawn points) and
+     Data/Gear.lua (sources labelled k, Classic data) contain entries derived
+     from it, next to Forever data.
+   ForeverDB.net converts it with its own generator script
+   (build_helper_addon.py). The generated Lua files are the source we
+   distribute; the generator script is available on request at
+   https://foreverdb.net/contact.
+
+4. The Inter typeface
+   Media/Inter-*.ttf: Inter, Copyright the Inter Project Authors, under the SIL
+   Open Font License 1.1 (Media/Inter-OFL.txt).
+
+5. Data/Upload.lua
+   Written on your PC by the ForeverDB Uploader app (when your data was last
+   sent). Not data to reuse.
+
+6. World of Warcraft
+   World of Warcraft, WoW Forever and their names, places and icons are
+   trademarks or property of Blizzard Entertainment, Inc. ForeverDB is not
+   affiliated with or endorsed by Blizzard Entertainment.
+
+7. The foreverdb.net website and the ForeverDB API
+   Not covered by this addon's licence. The API's terms
+   (https://foreverdb.net/developers): credit ForeverDB.net, with a visible link
+   to https://foreverdb.net, wherever you show the data.
+
+Questions about reusing ForeverDB's data: https://foreverdb.net/contact
