@@ -8,9 +8,9 @@ In WoWUp, choose **Install from URL** and enter `https://github.com/festiveblip/
 
 ## Modules and commands
 
-All modules are enabled by default. Run `/bk modules` to list them and `/bk enable <module>` or `/bk disable <module>` to change one: `gear` (Gear Upgrades), `tsm` (TSM Markers), or `dungeons` (Dungeon Browser). Choices are saved per character. The browser can still compare against owned gear when gear badges are disabled. Every `/bk` command also works with `/blip`.
+All modules are enabled by default. Run `/bk modules` to list them and `/bk enable <module>` or `/bk disable <module>` to change one: `gear` (Gear Upgrades), `tsm` (TSM Markers), `dungeons` (Dungeon Browser), or `procs` (Proc Alerts). Choices are saved per character. The browser can still compare against owned gear when gear badges are disabled. Every `/bk` command also works with `/blip`.
 
-- `/bk toggle` (or just `/bk`) suspends or resumes both kinds of markers and their tooltip lines without changing individual module settings. It does not disable the Dungeon Browser.
+- `/bk toggle` (or just `/bk`) suspends or resumes both kinds of markers and their tooltip lines without changing individual module settings. It does not disable the Dungeon Browser or Proc Alerts.
 - `/bk refresh` rescores with current weights and the latest accessible bank contents, and refreshes TSM prices. Closing the bank retains the last scanned contents; reopen it after bank changes made on another character.
 - `/bk status` shows the version, marker state, and scoring provider for each spec.
 - `/bk debug <item link>` shows the item's scores and competing owned items, plus TSM group, expiration count, limits, and watch diagnostics, even for non-gear items. Open the bag or bank containing the item first to include the button's binding status.
@@ -38,6 +38,15 @@ Use `/bk dungeons` (or `/bk dg`) and select a dungeon or raid to see upgrades gr
 The browser combines FLB's named dungeon/raid drop sources for known item IDs with confirmed Forever drops from the bundled ForeverDB loot snapshot, including explicitly identified instance trash. It does not assume Classic drop tables or list unconfirmed clues, so an instance with incomplete source data may omit drops.
 
 The selector has separate **Dungeons** and **Raids** sections, each sorted by minimum then maximum level. Dire Maul, Stratholme, Blackrock Spire, and Scarlet Monastery have separate wing entries. Boss and rare drops appear in their wing; instance-wide trash is listed under each wing. Ranges come from ForeverDB's loot and wing data, with missing instance ranges filled from FLB's Forever instance data.
+
+## Proc Alerts
+
+`/bk procs` (or `/bk proc`) opens the per-character settings. Alerts show icons and remaining time for active player buffs, emphasizing Clearcasting by default. The other presets are Nature's Grace, Predator's Swiftness (also matches Predatory Strikes), Shadow Trance, and Quick Shots. You can change size, opacity, labels, combat-only display, and which procs show a timer or play a sound. Sound requires both **Play Sound** and the proc's **Sound** checkbox; an active buff refresh does not replay it.
+
+- `/bk procs test` previews Clearcasting for six seconds.
+- `/bk procs unlock` lets you drag the alert anchor; `/bk procs lock` makes it click-through again.
+- `/bk procs add <spell name or ID>` and `/bk procs remove <spell name or ID>` manage custom buffs. Use the settings to turn presets off.
+- `/bk procs reset` restores defaults, including position and the watch list.
 
 ## Scoring
 

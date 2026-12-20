@@ -1,7 +1,7 @@
 ## Interface: 16001
 ## AllowLoadGameType: camelot
 ## Title: BlipKit
-## Notes: Gear upgrades, TSM item markers, and a dungeon browser
+## Notes: Gear upgrades, TSM item markers, a dungeon browser, and proc alerts
 ## Author: festiveblip
 ## Version: 1.0.0
 ## OptionalDeps: ForeverBiS, ForeverLevelingBiS, EllesmereUI, EllesmereUIBags, EUIStandaloneBags, TradeSkillMaster
@@ -23,3 +23,4 @@ DungeonLoot.lua
 Dungeons.lua
 Overlay.lua
 Surfaces.lua
+ProcAlerts.lua

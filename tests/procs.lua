@@ -1,0 +1,253 @@
+local ns, events, frames, named = {}, {}, {}, {}
+local now, inCombat, sounds, scans, buffs = 100, false, 0, 0, {}
+local noOp = function() end
+local methods = {
+    ClearAllPoints = noOp, SetSize = noOp, SetHeight = noOp, SetWidth = noOp, SetFont = noOp,
+    SetWordWrap = noOp, SetJustifyH = noOp, SetBackdrop = noOp, SetBackdropBorderColor = noOp,
+    SetClampedToScreen = noOp, SetMovable = noOp, RegisterForDrag = noOp, SetColorTexture = noOp,
+    SetAllPoints = noOp, SetVerticalScroll = noOp, SetScrollChild = noOp, SetHitRectInsets = noOp,
+    SetAutoFocus = noOp, ClearFocus = noOp, StartMoving = noOp, StopMovingOrSizing = noOp,
+    SetText = function(self, text) self.text = text end,
+    GetText = function(self) return self.text or "" end,
+    GetName = function(self) return self.name end,
+    GetStringWidth = function(self) return #self.text * 6 end,
+    SetTextColor = function(self, ...) self.color = { ... } end,
+    Show = function(self) self.shown = true end,
+    Hide = function(self) self.shown = false end,
+    SetShown = function(self, shown) self.shown = shown end,
+    IsShown = function(self) return self.shown end,
+    SetFrameStrata = function(self, strata) self.strata = strata end,
+    SetChecked = function(self, checked) self.checked = checked end,
+    GetChecked = function(self) return self.checked end,
+    SetAlpha = function(self, alpha) self.alpha = alpha end,
+    SetScale = function(self, scale) self.scale = scale end,
+    SetTexture = function(self, texture) self.texture = texture end,
+    SetPoint = function(self, ...) self.point = { ... } end,
+    GetPoint = function(self) return (table.unpack or unpack)(self.point) end,
+    EnableMouse = function(self, enabled) self.mouse = enabled end,
+    RegisterEvent = function(self, event) events[event] = self end,
+    SetScript = function(self, script, callback) self.scripts[script] = callback end,
+}
+CreateFrame = function(kind, name, parent, template)
+    local frame = setmetatable({
+        kind = kind, name = name, parent = parent, template = template, shown = true, scripts = {},
+    }, { __index = methods })
+    frames[#frames + 1] = frame
+    if name then named[name] = frame end
+    return frame
+end
+methods.CreateTexture = function(self) return CreateFrame("Texture", nil, self) end
+methods.CreateFontString = function(self, _, _, template) return CreateFrame("FontString", nil, self, template) end
+
+UIParent = CreateFrame("Frame")
+UISpecialFrames = {}
+SlashCmdList = {}
+C_Timer = { After = function(_, callback) callback() end }
+C_AddOns = { GetAddOnMetadata = function() return "test" end }
+C_Spell = { GetSpellInfo = function(id) return id == 98765 and { name = "Named Custom" } end }
+GetTime = function() return now end
+UnitAffectingCombat = function(unit) assert(unit == "player"); return inCombat end
+PlaySound = function() sounds = sounds + 1 end
+C_UnitAuras = { GetAuraDataByIndex = function(unit, index, filter)
+    assert(unit == "player" and filter == "HELPFUL")
+    if index == 1 then scans = scans + 1 end
+    return buffs[index]
+end }
+BlipKitDB = nil
+
+local function event(name, ...)
+    local frame = assert(events[name], "Missing subscription: " .. name)
+    frame.scripts.OnEvent(frame, name, ...)
+end
+local function aura(spellId, name, duration, applications)
+    return { spellId = spellId, name = name, duration = duration, expirationTime = now + duration,
+        applications = applications, icon = "buffIcon" }
+end
+local function find(kind, text, template)
+    for _, frame in ipairs(frames) do
+        if frame.kind == kind and (not text or frame.text == text) and (not template or frame.template == template)
+            and frame:IsShown() then
+            local shown, parent = true, frame.parent
+            while parent do
+                if not parent:IsShown() then shown = false; break end
+                parent = parent.parent
+            end
+            if shown then return frame end
+        end
+    end
+end
+local function advance(seconds)
+    now = now + seconds
+    local anchor = named.BlipKitProcAlertsAnchor
+    if anchor.scripts.OnUpdate then anchor.scripts.OnUpdate(anchor, seconds) end
+end
+local messages, report = {}, print
+print = function(msg) messages[#messages + 1] = msg end
+local function said(text) assert(messages[#messages]:find(text, 1, true), messages[#messages]) end
+
+assert(loadfile("BlipKit/Core.lua"))("BlipKit", ns)
+assert(loadfile("BlipKit/ProcAlerts.lua"))("BlipKit", ns)
+local proc, cmd = ns.ProcAlerts, SlashCmdList.BLIPKIT
+assert(proc.Countdown(13.8) == "14" and proc.Countdown(5) == "5" and proc.Countdown(3.4) == "3.4")
+assert(proc.Countdown(nil) == "" and proc.Countdown(0) == "" and proc.Countdown(-1) == "")
+assert(proc.Matches({ name = "Original", ids = { 42 }, alias = "Alias" }, 42, nil))
+assert(proc.Matches({ name = "Original", alias = "Alias" }, nil, "ALIAS"))
+assert(not proc.Matches({ id = 42, name = "Original" }, 43, "Original"))
+report("Proc Alerts rules: ID, case-insensitive name and alias matching; timed and empty countdowns")
+
+event("ADDON_LOADED", "BlipKit")
+event("PLAYER_LOGIN")
+event("PLAYER_ENTERING_WORLD")
+local settings = BlipKitDB.modules.procs
+assert(settings.enabled and settings.locked and settings.position.y == 140)
+assert(settings.scale == 1 and settings.alpha == 1 and settings.showCountdown and settings.showLabel)
+assert(not settings.playSound and not settings.combatOnly)
+assert(not named.BlipKitProcAlertsAnchor, "No frame needed for an empty, locked watch")
+cmd("modules")
+said("Proc Alerts (procs): enabled")
+cmd("status")
+said("Proc Alerts: enabled (5 watched)")
+
+buffs = { aura(16870, "Localized Clearcasting", 14, 3), aura(nil, "nAtUrE's GrAcE", 0),
+    aura(nil, "PREDATORY STRIKES", 8), aura(17941, "Localized Shadow Trance", 10), aura(6150, "Quick Shots", 12) }
+local before = scans
+event("UNIT_AURA", "target")
+assert(scans == before)
+event("UNIT_AURA", "player")
+local anchor = assert(named.BlipKitProcAlertsAnchor)
+assert(anchor:IsShown() and not anchor.mouse)
+assert(find("FontString", "14", "NumberFontNormalLarge") and find("FontString", "3", "NumberFontNormal"))
+for _, buff in ipairs(buffs) do assert(find("FontString", buff.name), buff.name) end
+assert(find("FontString", "nAtUrE's GrAcE").parent.timer.text == "", "An untimed buff has no countdown")
+advance(11.2)
+local timer = assert(find("FontString", "2.8", "NumberFontNormalLarge"))
+assert(timer.color[2] == 0.65)
+advance(2)
+assert(timer.text == "0.8" and timer.color[2] == 0.25)
+advance(1)
+assert(not find("FontString", "Localized Clearcasting") and anchor:IsShown())
+buffs = {}
+event("UNIT_AURA", "player")
+assert(not anchor:IsShown())
+for _, id in ipairs({ 12536, 16246 }) do
+    buffs = { aura(id, "Localized", 10) }
+    event("UNIT_AURA", "player")
+    assert(find("FontString", "Localized"), id)
+end
+buffs = { aura(nil, "CLEARCASTING", 10) }
+event("UNIT_AURA", "player")
+assert(find("FontString", "CLEARCASTING"))
+report("Proc Alerts runtime: player-only aura events, all presets, stacks, timed colors, untimed buffs and expiry")
+
+cmd("procs add")
+said("Usage: /bk procs add")
+cmd("procs add -5")
+said("Enter a positive spell ID")
+cmd("procs add 12536")
+said("Clearcasting preset")
+cmd("procs add 98765")
+assert(settings.procs["id:98765"].name == "Named Custom")
+cmd("proc add Arcane Spark")
+cmd("procs add arcane spark")
+said("Already watching")
+buffs = { aura(98765, "Other Name", 5), aura(99, "ARCANE SPARK", 5) }
+event("UNIT_AURA", "player")
+assert(find("FontString", "Other Name") and find("FontString", "ARCANE SPARK"))
+cmd("procs remove Unknown")
+said("No custom proc")
+cmd("procs remove 98765")
+cmd("procs remove ARCHANE SPARK")
+said("No custom proc")
+cmd("procs remove ARCANE SPARK")
+assert(not anchor:IsShown() and not settings.procs["id:98765"] and not settings.procs["name:arcane spark"])
+
+cmd("procs")
+assert(named.BlipKitProcAlerts:IsShown())
+local test = assert(find("Button", "Test Preview"))
+test.scripts.OnClick()
+assert(anchor.strata == "FULLSCREEN_DIALOG" and find("FontString", "6", "NumberFontNormalLarge"))
+advance(6.1)
+assert(not anchor:IsShown())
+local window = named.BlipKitProcAlerts
+local function clickToggle(parent, index, checked)
+    for _, frame in ipairs(frames) do
+        if frame.parent == parent and frame.kind == "CheckButton" then
+            index = index - 1
+            if index == 0 then
+                frame:SetChecked(checked)
+                frame.scripts.OnClick(frame)
+                return
+            end
+        end
+    end
+    error("Missing checkbox")
+end
+clickToggle(window, 3, true)
+clickToggle(window, 4, true)
+assert(settings.playSound and settings.combatOnly)
+buffs = { aura(12536, "Clearcasting", 9) }
+event("UNIT_AURA", "player")
+assert(sounds == 0 and not anchor:IsShown())
+inCombat = true
+event("PLAYER_REGEN_DISABLED")
+assert(sounds == 0 and anchor:IsShown(), "Entering combat does not make an existing buff a new proc")
+local row = assert(find("FontString", "Clearcasting", "GameFontHighlightSmall")).parent
+clickToggle(row, 2, false)
+assert(not settings.procs.clearcasting.countdown and not find("FontString", "9", "NumberFontNormalLarge"))
+buffs = {}
+event("UNIT_AURA", "player")
+buffs = { aura(12536, "Clearcasting", 9) }
+event("UNIT_AURA", "player")
+assert(sounds == 1 and anchor:IsShown())
+buffs = { aura(12536, "Clearcasting", 12) }
+event("UNIT_AURA", "player")
+assert(sounds == 1, "Extending an active proc does not replay sound")
+clickToggle(row, 3, false)
+buffs = {}
+event("UNIT_AURA", "player")
+buffs = { aura(12536, "Clearcasting", 9) }
+event("UNIT_AURA", "player")
+assert(sounds == 1, "Disabling sound for the proc suppresses its next activation")
+clickToggle(row, 1, false)
+assert(not anchor:IsShown())
+clickToggle(row, 1, true)
+assert(anchor:IsShown() and sounds == 1)
+inCombat = false
+event("PLAYER_REGEN_ENABLED")
+assert(not anchor:IsShown())
+cmd("proc test")
+assert(anchor:IsShown(), "Preview works outside combat")
+cmd("procs disable")
+said("Usage: /bk procs")
+cmd("disable procs")
+assert(not settings.enabled and not window:IsShown() and not anchor:IsShown())
+before = scans
+event("UNIT_AURA", "player")
+assert(scans == before)
+cmd("procs test")
+said("Proc Alerts is disabled")
+cmd("enable procs")
+assert(settings.enabled and not anchor:IsShown())
+
+cmd("procs unlock")
+assert(anchor:IsShown() and anchor.mouse)
+anchor:SetPoint("TOPRIGHT", UIParent, "TOPRIGHT", -80, -90)
+anchor.scripts.OnDragStop(anchor)
+assert(settings.position.point == "TOPRIGHT" and settings.position.x == -80 and settings.position.y == -90)
+cmd("procs lock")
+assert(settings.locked and not anchor.mouse and not anchor:IsShown())
+cmd("procs add Test")
+cmd("procs reset")
+assert(settings.position.point == "CENTER" and settings.position.y == 140 and not settings.combatOnly)
+assert(not settings.procs["name:test"] and settings.procs.clearcasting.countdown and not settings.playSound)
+assert(anchor:IsShown() and find("FontString", "9", "NumberFontNormalLarge"))
+
+C_UnitAuras = nil
+UnitBuff = function(unit, index)
+    assert(unit == "player")
+    if index == 1 then return "Legacy Quick Shots", "legacyIcon", 2, nil, 7, now + 7, nil, nil, nil, 6150 end
+end
+event("PLAYER_ENTERING_WORLD")
+assert(find("FontString", "Legacy Quick Shots") and find("FontString", "7", "NumberFontNormalLarge"))
+report("Proc Alerts runtime: add/remove validation, options, sound transitions, combat gating, lock/save/reset and legacy buffs")
+print = report

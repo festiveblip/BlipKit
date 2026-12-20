@@ -1098,3 +1098,5 @@ do
     assert(shown(sealIcons) == deIcon, "manual refresh also uses the latest TSM values")
     print("Mock runtime: Seal of Rivendare gets DE after delayed quality, ignores absent AH price, and refreshes TSM prices")
 end
+
+dofile("tests/procs.lua")
