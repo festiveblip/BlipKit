@@ -1590,229 +1590,214 @@ do
 end
 
 local function testKillIndicator()
-    local function widget(parent)
-        local frame = { parent = parent, children = {}, textures = {}, level = 4, strata = "MEDIUM", shown = true,
-            width = 100, height = 20, points = {}, hooks = {} }
-        if parent then table.insert(parent.children, frame) end
-        function frame:SetAllPoints(anchor) self.anchor = anchor end
-        function frame:ClearAllPoints() self.points = {} end
-        function frame:SetPoint(...) self.points[#self.points + 1] = { ... } end
-        function frame:SetWidth(width) self.width = width end
-        function frame:SetHeight(height) self.height = height end
-        function frame:GetWidth() return self.width end
-        function frame:GetHeight() return self.height end
-        function frame:SetFrameStrata(strata) self.strata = strata end
-        function frame:GetFrameStrata() return self.strata end
-        function frame:SetFrameLevel(level) self.level = level end
-        function frame:GetFrameLevel() return self.level end
-        function frame:GetOrientation() return self.orientation or "HORIZONTAL" end
-        function frame:GetReverseFill() return self.reverse end
-        function frame:GetChildren() return (unpack or table.unpack)(self.children) end
-        function frame:HookScript(script, callback) self.hooks[script] = callback end
-        function frame:SetShown(shown) self.shown = shown end
-        function frame:Show() self.shown = true end
-        function frame:Hide() self.shown = false end
-        function frame:IsShown() return self.shown end
-        function frame:IsVisible() return self.shown end
-        function frame:IsForbidden() return self.forbidden end
-        function frame:SetColorTexture() end
-        function frame:SetAlpha(alpha) self.alpha = alpha end
-        function frame:CreateTexture(_, layer)
-            local texture = widget()
-            self.textures[layer] = texture
-            return texture
+    local globals = { "CreateFrame", "GetTime", "issecretvalue", "UnitCanAttack", "UnitIsEnemy", "UnitHealth",
+        "UnitHealthMax", "UnitIsDeadOrGhost", "UnitGUID", "UnitName", "UnitPower", "C_Spell", "C_UnitAuras",
+        "C_NamePlate", "EllesmereNameplates_NS", "TargetFrame", "EllesmereUIUnitFrames_Target" }
+    local saved = {}
+    for _, key in ipairs(globals) do saved[key] = _G[key] end
+    local function frame(parent)
+        local f = { children = {}, level = 4, strata = "MEDIUM", width = 100, height = 20, shown = true }
+        if parent then table.insert(parent.children, f) end
+        function f:GetChildren() return (unpack or table.unpack)(self.children) end
+        function f:SetPoint(point, anchor, _, x, y)
+            self.point, self.anchor = point, anchor
+            self.offsets = self.offsets or {}
+            self.offsets[point] = { x, y }
         end
-        return frame
+        function f:ClearAllPoints() self.point, self.anchor = nil, nil end
+        function f:SetAllPoints(anchor) self.anchor = anchor end
+        function f:SetSize(width, height) self.width, self.height = width, height end
+        function f:GetWidth() return self.width end
+        function f:GetHeight() return self.height end
+        function f:SetWidth(width) self.width = width end
+        function f:SetHeight(height) self.height = height end
+        function f:SetFrameStrata(strata) self.strata = strata end
+        function f:SetFrameLevel(level) self.level = level end
+        function f:GetFrameStrata() return self.strata end
+        function f:GetFrameLevel() return self.level end
+        function f:SetOrientation(orientation) self.orientation = orientation end
+        function f:GetOrientation() return self.orientation or "HORIZONTAL" end
+        function f:SetReverseFill(reverse) self.reverse = reverse end
+        function f:GetReverseFill() return self.reverse or false end
+        function f:SetStatusBarTexture() self.fill = frame() end
+        function f:GetStatusBarTexture() return self.fill end
+        function f:SetStatusBarColor() end
+        function f:SetColorTexture() end
+        function f:SetTexture() end
+        function f:SetMinMaxValues(_, maximum) self.maximum = maximum end
+        function f:SetValue(value) self.value = value end
+        function f:SetClipsChildren(clips) self.clips = clips end
+        function f:Show() self.shown = true end
+        function f:Hide() self.shown = false end
+        function f:SetShown(shown) self.shown = shown end
+        function f:IsShown() return self.shown end
+        f.IsVisible = f.IsShown
+        function f:IsForbidden() return self.forbidden end
+        function f:CreateTexture() self.texture = frame(); return self.texture end
+        function f:HookScript(name, callback) self[name] = callback end
+        return f
     end
-
-    local originalCreateFrame = CreateFrame
+    local originalCreateFrame, originalTimer = CreateFrame, C_Timer.NewTimer
     CreateFrame = function(kind, name, parent, ...)
-        if parent and parent.hooks then return widget(parent) end
+        if parent and parent.children then return frame(parent) end
         return originalCreateFrame(kind, name, parent, ...)
     end
-    local units, plates = {}, {}
-    UnitCanAttack = function(_, unit) return units[unit] and not units[unit].unattackable end
-    UnitIsEnemy = function(_, unit) return units[unit] and not units[unit].neutral end
-    UnitHealth = function(unit) return units[unit].health end
-    UnitHealthMax = function(unit) return units[unit].maximum end
-    UnitIsDeadOrGhost = function(unit) return units[unit].dead end
-    C_NamePlate = { GetNamePlateForUnit = function(unit) return plates[unit] end }
-    local target, plate = widget(), widget()
-    TargetFrame = { TargetFrameContent = { TargetFrameContentMain = { HealthBarsContainer = { HealthBar = target } } } }
-    local stockBar = widget(plate)
-    plate.UnitFrame = { HealthBarsContainer = { healthBar = stockBar } }
-    local existingBarOverlay = widget(stockBar)
-    existingBarOverlay:SetFrameLevel(7)
-    units.target = { health = 35, maximum = 100 }
-    units.nameplate1 = { health = 20, maximum = 100 }
-    plates.nameplate1 = plate
-    event("PLAYER_ENTERING_WORLD")
-    event("NAME_PLATE_UNIT_ADDED", "nameplate1")
-
-    local settings = BlipKitDB.modules.killindicator
-    local targetOverlay, plateOverlay = target.children[1], stockBar.children[2]
-    assert(settings.enabled and settings.threshold == 20 and targetOverlay.shown and plateOverlay.shown)
-    assert(plateOverlay.parent == stockBar and plateOverlay.strata == stockBar.strata and plateOverlay.level == 8)
-    assert(targetOverlay.textures.OVERLAY.points[1][4] == 20 and not targetOverlay.textures.ARTWORK.shown)
-    assert(plateOverlay.textures.ARTWORK.shown, "exact threshold highlights the nameplate")
-
+    local now, wake = 100
+    GetTime = function() return now end
+    C_Timer.NewTimer = function(delay, run)
+        wake = { at = now + delay, run = run, Cancel = function(self) self.cancelled = true end }
+        return wake
+    end
     local secret = {}
     issecretvalue = function(value) return rawequal(value, secret) end
-    units.nameplate1.health = secret
-    event("UNIT_HEALTH", "nameplate1")
-    assert(plateOverlay.shown and not plateOverlay.textures.ARTWORK.shown, "secret health hides only the highlight")
-    units.nameplate1.health, units.nameplate1.maximum = 20, secret
-    event("UNIT_MAXHEALTH", "nameplate1")
-    assert(plateOverlay.shown and not plateOverlay.textures.ARTWORK.shown, "secret max health hides only the highlight")
-    units.nameplate1.maximum = 100
-    event("UNIT_MAXHEALTH", "nameplate1")
-    assert(plateOverlay.textures.ARTWORK.shown, "highlight returns once both values are readable")
-
-    do
-        local visible, transparent, builds, percentCalls = {}, {}, 0, 0
-        issecretvalue = function(value) return value == secret or value == visible or value == transparent end
-        Enum.LuaCurveType = { Step = 1 }
-        C_CurveUtil = { CreateCurve = function()
-            builds = builds + 1
-            local points = {}
-            return {
-                SetType = function(_, kind) assert(kind == Enum.LuaCurveType.Step) end,
-                AddPoint = function(_, x, y) points[#points + 1] = { x, y } end,
-                Evaluate = function(_, x)
-                    local y = points[1][2]
-                    for _, point in ipairs(points) do
-                        if x < point[1] then break end
-                        y = point[2]
-                    end
-                    return y
-                end,
-            }
-        end }
-        UnitHealthPercent = function(unit, predicted, curve)
-            assert(predicted and (issecretvalue(units[unit].health) or issecretvalue(units[unit].maximum)))
-            percentCalls = percentCalls + 1
-            return curve:Evaluate(units[unit].ratio) == 1 and visible or transparent
-        end
-        local mob, tint = units.nameplate1, plateOverlay.textures.ARTWORK
-        mob.health, mob.ratio = secret, 0.19
-        event("UNIT_HEALTH", "nameplate1")
-        assert(tint.shown and rawequal(tint.alpha, visible), "secret sub-threshold alpha is passed directly to the texture")
-        mob.ratio = 0.20
-        event("UNIT_HEALTH", "nameplate1")
-        assert(rawequal(tint.alpha, visible), "the secret path highlights exact threshold health")
-        mob.health, mob.maximum, mob.ratio = 21, secret, 0.21
-        event("UNIT_MAXHEALTH", "nameplate1")
-        assert(plateOverlay.shown and rawequal(tint.alpha, transparent) and builds == 1,
-            "secret max health can clear the highlight without hiding the tick or rebuilding the curve")
-        SlashCmdList.BLIPKIT("killindicator 35")
-        assert(rawequal(tint.alpha, visible) and builds == 2, "threshold changes rebuild the secret curve immediately")
-        mob.dead = true
-        event("UNIT_HEALTH", "nameplate1")
-        assert(not plateOverlay.shown and percentCalls == 4, "dead units do not use the secret highlight")
-        mob.dead, mob.health, mob.maximum = false, 21, 100
-        event("UNIT_MAXHEALTH", "nameplate1")
-        assert(plateOverlay.shown and tint.shown and tint.alpha == 1 and percentCalls == 4,
-            "returning to readable health clears secret alpha and uses plain comparison")
-        SlashCmdList.BLIPKIT("killindicator reset")
-        print("Mock runtime: secret health drives texture alpha through a cached threshold curve")
+    local first = { name = "Hogger", hp = 80, max = 100 }
+    local second = { name = "Gnoll", hp = 75, max = 200 }
+    local units = { target = first, nameplate1 = first, nameplate2 = second }
+    UnitCanAttack = function(_, unit) return units[unit] and not units[unit].friendly end
+    UnitIsEnemy = UnitCanAttack
+    UnitHealth = function(unit) return units[unit].hp end
+    UnitHealthMax = function(unit) return units[unit].max end
+    UnitIsDeadOrGhost = function(unit) return units[unit].dead end
+    UnitGUID = function(unit) return units[unit] and units[unit].name end
+    UnitName = UnitGUID
+    UnitPower = function() return 3 end
+    local spells = {
+        [8921] = { "Moonfire", "Burns for 12 Arcane damage and another 36 Arcane damage over 12 sec." },
+        [5570] = { "Insect Swarm", "Causes 24 Nature damage over 12 sec." },
+        [1822] = { "Rake", "Rake for 5 damage and an additional 18 damage over 9 sec. Awards 1 combo point." },
+        [1079] = { "Rip", "1 point : 12 damage over 12 sec. 2 points: 24 damage over 12 sec. 3 points: 36 damage over 12 sec." },
+        [1978] = { "Serpent Sting", "Stings the target, causing 30 Nature damage over 15 sec." },
+        [172] = { "Corruption", "Corrupts the target, causing 60 Shadow damage over 18 sec." },
+    }
+    C_Spell = {
+        GetSpellName = function(id) return spells[id] and spells[id][1] end,
+        GetSpellDescription = function(id) return spells[id] and spells[id][2] end,
+    }
+    C_UnitAuras = { GetAuraDataByIndex = function(unit, i)
+        local mob = units[unit]
+        if not mob then return end
+        local auras = mob.auras
+        if not auras then return secret end
+        return auras[i]
+    end }
+    local target, plate = frame(), frame()
+    local stock = frame(plate)
+    TargetFrame = { TargetFrameContent = { TargetFrameContentMain = { HealthBarsContainer = { HealthBar = target } } } }
+    plate.UnitFrame = { HealthBarsContainer = { healthBar = stock } }
+    local existing = frame(stock)
+    existing.level = 7
+    local plates = { target = plate, nameplate1 = plate }
+    C_NamePlate = { GetNamePlateForUnit = function(unit) return plates[unit] end }
+    plate.namePlateUnitToken = "nameplate1"
+    event("PLAYER_ENTERING_WORLD")
+    event("NAME_PLATE_UNIT_ADDED", "nameplate1")
+    assert(#target.children == 0 and #stock.children == 1, "no DoTs, no overlays")
+    local count = 0
+    local function cast(id, mob, caster)
+        count = count + 1
+        local guid = "cast" .. count
+        event("UNIT_SPELLCAST_SENT", caster or "player", mob.name, guid, id)
+        event("UNIT_SPELLCAST_SUCCEEDED", caster or "player", guid, id)
     end
-
-    local getStrata, getLevel = target.GetFrameStrata, target.GetFrameLevel
-    target.GetFrameStrata = function() return secret end
-    target.GetFrameLevel = function() return secret end
-    existingBarOverlay.GetFrameLevel = function() return secret end
-    event("PLAYER_TARGET_CHANGED")
-    assert(targetOverlay.shown and targetOverlay.strata == "HIGH" and targetOverlay.level == 50,
-        "secret parent layering uses safe fallback values")
-    assert(plateOverlay.shown and plateOverlay.strata == "MEDIUM" and plateOverlay.level == 50,
-        "secret child layering does not prevent drawing the tick")
-    existingBarOverlay.GetFrameLevel = getLevel
-    target.GetFrameStrata = getStrata
-    target.GetFrameLevel = function() error("bar became unavailable") end
-    assert(plateOverlay.level == 50)
-    event("PLAYER_TARGET_CHANGED")
-    assert(not targetOverlay.shown and plateOverlay.shown and plateOverlay.level == 8,
-        "an inaccessible target bar does not abort the nameplate refresh")
-    target.GetFrameLevel = getLevel
-
-    SlashCmdList.BLIPKIT("killindicator 35")
-    assert(settings.threshold == 35 and targetOverlay.textures.OVERLAY.points[1][4] == 35
-        and targetOverlay.textures.ARTWORK.shown, "setting a threshold updates both bars without waiting for health")
-    SlashCmdList.BLIPKIT("killindicator 35.5")
-    assert(settings.threshold == 35, "only whole percentages are saved")
-    target:SetWidth(200)
-    target.hooks.OnSizeChanged()
-    assert(targetOverlay.textures.OVERLAY.points[1][4] == 70, "the marker follows a resized bar")
-    target:SetWidth(secret)
-    target.hooks.OnSizeChanged()
-    assert(not targetOverlay.textures.OVERLAY.shown, "secret dimensions hide the tick instead of aborting layout")
-    target:SetWidth(200)
-    target.hooks.OnSizeChanged()
-    assert(targetOverlay.textures.OVERLAY.shown, "the tick returns once its size is readable")
-    units.target.health = 36
+    local function projection(root, amount, hp, max, lethal)
+        local clip, window = root.children[1], root.children[2]
+        local current, damage = clip.children[1], clip.children[2]
+        assert(root.shown and damage.value == amount and damage.maximum == max, "wrong remaining damage")
+        assert(current.value == hp and current.maximum == max)
+        assert(window.shown == lethal and window.clips and clip.clips)
+        assert(window.children[1].value == amount and window.children[1].maximum == hp)
+        return damage, current
+    end
+    cast(8921, first, "party1")
+    assert(#target.children == 0, "other players' casts are ignored")
+    cast(8921, first)
+    local targetOverlay, plateOverlay = target.children[1], stock.children[2]
+    local damage, current = projection(targetOverlay, 36, 80, 100, false)
+    projection(plateOverlay, 36, 80, 100, false)
+    assert(damage.reverse and damage.point == "BOTTOMRIGHT" and damage.anchor == current.fill and plateOverlay.level == 8)
+    local segment = targetOverlay.texture
+    assert(segment.shown and not damage.shown and segment.offsets.BOTTOMLEFT[1] == 44 and segment.offsets.TOPRIGHT[1] == 80)
+    target.width = 200
+    target.OnSizeChanged()
     event("UNIT_HEALTH", "target")
-    assert(targetOverlay.shown and not targetOverlay.textures.ARTWORK.shown, "healing hides just the highlight")
-    units.target.maximum = 200
-    event("UNIT_MAXHEALTH", "target")
-    assert(targetOverlay.textures.ARTWORK.shown, "max health changes the effective percentage")
-    units.nameplate1.health = 0
-    event("UNIT_HEALTH", "nameplate1")
-    assert(not plateOverlay.shown, "dead units have no indicator")
-
-    units.target = { health = 20, maximum = 100, neutral = true }
-    event("PLAYER_TARGET_CHANGED")
-    assert(not targetOverlay.shown, "attackable but non-hostile targets have no indicator")
-    units.target.neutral, units.target.unattackable = false, true
-    event("UNIT_FACTION", "target")
-    assert(not targetOverlay.shown, "hostile but unattackable targets have no indicator")
-    units.target.unattackable = false
-    event("UNIT_FLAGS", "target")
-    assert(targetOverlay.shown, "hostility and attackability are reevaluated")
-    units.target = nil
-    event("PLAYER_TARGET_CHANGED")
-    assert(not targetOverlay.shown, "clearing the target hides the overlay")
-
+    assert(damage.width == 200)
+    cast(5570, first)
+    first.hp = 60
+    event("UNIT_HEALTH", "target")
+    projection(targetOverlay, 60, 60, 100, true)
+    first.hp, first.max, target.level, target.strata = secret, secret, secret, secret
+    event("UNIT_HEALTH", "target")
+    projection(targetOverlay, 60, secret, secret, true)
+    assert(not segment.shown and damage.shown, "secret health uses the StatusBar rather than numeric offsets")
+    assert(targetOverlay.level == 50 and targetOverlay.strata == "HIGH")
+    first.hp, first.max, target.level, target.strata = 80, 100, 4, "MEDIUM"
+    local layer = target.GetFrameLevel
+    target.GetFrameLevel = function() error("bar unavailable") end
+    event("UNIT_HEALTH", "target")
+    assert(not targetOverlay.shown and plateOverlay.shown, "a failing bar doesn't abort other bars")
+    target.GetFrameLevel = layer
+    now = 103
+    event("UNIT_COMBAT", "nameplate1", "WOUND", "", 12, 64)
+    projection(targetOverlay, 56, 80, 100, false)
+    cast(8921, first)
+    projection(targetOverlay, 56, 80, 100, false)
+    now = 115
+    assert(wake.at <= now and not wake.cancelled)
+    wake.run()
+    event("UNIT_HEALTH", "target")
+    assert(not targetOverlay.shown and not plateOverlay.shown, "expiry hides both overlays")
+    cast(1822, first)
+    cast(1079, first)
+    projection(plateOverlay, 54, 80, 100, false)
     event("NAME_PLATE_UNIT_REMOVED", "nameplate1")
     assert(not plateOverlay.shown)
-    plates.nameplate1, plates.nameplate2 = nil, plate
-    units.nameplate2 = { health = 80, maximum = 100 }
-    stockBar:SetFrameStrata("HIGH")
-    stockBar:SetFrameLevel(10)
-    event("NAME_PLATE_UNIT_ADDED", "nameplate2")
-    assert(#stockBar.children == 2 and plateOverlay.shown and not plateOverlay.textures.ARTWORK.shown
-        and plateOverlay.strata == "HIGH" and plateOverlay.level == 11, "reused bars retain one overlay and refresh layering")
-    units.nameplate2.health = 10
-    event("UNIT_HEALTH", "nameplate2")
-    event("NAME_PLATE_UNIT_REMOVED", "nameplate2")
-    assert(not plateOverlay.shown, "removal hides a visible highlight")
-
-    local euiPlate = widget(plate)
-    euiPlate.nameplate, euiPlate.health = plate, widget(euiPlate)
-    local euiTarget = widget()
-    euiTarget.Health = widget(euiTarget)
-    euiTarget.Health.orientation, euiTarget.Health.reverse = "VERTICAL", true
-    EllesmereUIUnitFrames_Target = euiTarget
-    units.target = units.nameplate2
+    units.target, plates.nameplate1, plates.nameplate2 = second, nil, plate
+    plate.namePlateUnitToken = "nameplate2"
+    stock.strata, stock.level = "HIGH", 10
     event("PLAYER_TARGET_CHANGED")
     event("NAME_PLATE_UNIT_ADDED", "nameplate2")
+    assert(not targetOverlay.shown and not plateOverlay.shown, "recycled frames don't carry damage to a new mob")
+    cast(1978, second)
+    cast(172, second)
+    projection(plateOverlay, 90, 75, 200, true)
+    assert(#stock.children == 2 and plateOverlay.level == 11 and plateOverlay.strata == "HIGH")
+    local euiPlate, euiTarget = frame(plate), frame()
+    euiPlate.nameplate, euiPlate.health, euiTarget.Health = plate, frame(euiPlate), frame(euiTarget)
+    euiTarget.Health.orientation, euiTarget.Health.reverse = "VERTICAL", true
+    EllesmereNameplates_NS, EllesmereUIUnitFrames_Target = {}, euiTarget
+    event("UNIT_HEALTH", "target")
     local euiTargetOverlay, euiPlateOverlay = euiTarget.Health.children[1], euiPlate.health.children[1]
-    assert(euiTargetOverlay.shown and euiPlateOverlay.shown and not targetOverlay.shown and not plateOverlay.shown,
-        "EllesmereUI health bars take precedence over Blizzard bars")
-    assert(euiTargetOverlay.textures.OVERLAY.points[1][5] == 13, "the marker respects reversed vertical fill")
+    assert(not targetOverlay.shown and not plateOverlay.shown)
+    local vertical = projection(euiTargetOverlay, 90, 75, 200, true)
+    projection(euiPlateOverlay, 90, 75, 200, true)
+    assert(vertical.orientation == "VERTICAL" and not vertical.reverse and vertical.point == "BOTTOMRIGHT")
+    second.hp = 0
+    event("UNIT_HEALTH", "target")
+    assert(not euiTargetOverlay.shown and not euiPlateOverlay.shown)
+    second.hp = 75
+    second.auras = {
+        { spellId = 172, sourceUnit = "player", expirationTime = now + 18, duration = 18 },
+        { spellId = 8921, sourceUnit = "party1", expirationTime = now + 12, duration = 12 },
+    }
+    event("UNIT_AURA", "target")
+    projection(euiPlateOverlay, 60, 75, 200, false)
+    local settings = BlipKitDB.modules.killindicator
     SlashCmdList.BLIPKIT("disable killindicator")
     assert(not settings.enabled and not euiTargetOverlay.shown and not euiPlateOverlay.shown)
-    event("UNIT_HEALTH", "nameplate2")
-    assert(not euiPlateOverlay.shown)
     SlashCmdList.BLIPKIT("enable killindicator")
-    assert(settings.enabled and euiTargetOverlay.shown and euiPlateOverlay.shown and settings.threshold == 35)
+    event("UNIT_HEALTH", "target")
+    assert(settings.enabled and settings.threshold == nil and euiTargetOverlay.shown and euiPlateOverlay.shown)
     SlashCmdList.BLIPKIT("toggle")
-    assert(euiTargetOverlay.shown and euiPlateOverlay.shown, "item marker toggles leave the health overlays alone")
-    SlashCmdList.BLIPKIT("killindicator reset")
-    assert(settings.threshold == 20)
+    assert(euiTargetOverlay.shown and euiPlateOverlay.shown, "item markers are toggled independently")
     plate.forbidden = true
     event("NAME_PLATE_UNIT_ADDED", "nameplate2")
-    assert(not euiPlateOverlay.shown, "forbidden plates are skipped")
-    print("Mock runtime: kill threshold, secret health and layers, independent refreshes, nameplate reuse and toggles passed")
+    assert(not euiPlateOverlay.shown)
+    second.auras = {}
+    event("UNIT_AURA", "target")
+    assert(not euiTargetOverlay.shown, "a readable aura removal clears the estimate immediately")
+    C_Timer.NewTimer = originalTimer
+    for _, key in ipairs(globals) do _G[key] = saved[key] end
+    print("Mock runtime: DoT application, ticks, refresh, expiration, lethal and secret projections, nameplate reuse and toggles passed")
 end
 
 testKillIndicator()

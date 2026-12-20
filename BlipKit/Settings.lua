@@ -200,7 +200,7 @@ local summaries = {
     dungeons = "Browse dungeon and raid drops and compare them with your own gear.",
     dialogkey = "Use a primary key and number keys to respond to dialog choices.",
     procs = "Watch player buffs and customize how their alerts appear.",
-    killindicator = "Mark a health threshold on hostile nameplates and the target frame.",
+    killindicator = "Show remaining damage from your DoTs on nameplates and the target frame.",
     trinkets = "Use or swap equipped trinkets from a movable two-slot bar.",
     fishing = "Swap fishing gear and use one action key to cast and catch.",
 }
@@ -238,34 +238,6 @@ local function addControls(id, page, settings, controls)
             toggle = checkButton,
             input = editBox,
         })
-    elseif id == "killindicator" then
-        local threshold = place(label(controls, "", nil, accent), controls, 0, 0)
-        local slider = place(CreateFrame("Slider", nil, controls), controls, 0, 23)
-        slider:SetSize(310, 24)
-        slider:EnableMouse(true)
-        slider:SetMinMaxValues(1, 99)
-        slider:SetValueStep(1)
-        slider:SetObeyStepOnDrag(true)
-        local track = fill(slider, "BACKGROUND", 0.15, 0.21, 0.27)
-        track:ClearAllPoints()
-        track:SetPoint("LEFT")
-        track:SetPoint("RIGHT")
-        track:SetHeight(6)
-        local thumb = slider:CreateTexture(nil, "ARTWORK")
-        thumb:SetColorTexture(unpack(accent))
-        thumb:SetSize(12, 21)
-        slider:SetThumbTexture(thumb)
-        slider:SetScript("OnValueChanged", function(_, value)
-            threshold:SetText(("Health threshold: %d%%"):format(math.floor(value + 0.5)))
-        end)
-        slider:SetScript("OnMouseUp", function(self)
-            ns.RunCommand("killindicator " .. math.floor(self:GetValue() + 0.5))
-        end)
-        place(button(controls, "Reset to 20%", 112, run("killindicator reset")), controls, 0, 61)
-        watch(function()
-            slider:SetValue(settings.threshold)
-            threshold:SetText(("Health threshold: %d%%"):format(settings.threshold))
-        end)
     elseif id == "trinkets" then
         checkbox(controls, "Show the trinket bar", 0, 0, function() return settings.shown end, run("trinkets"))
         checkbox(controls, "Lock the trinket bar in place", 0, 35, function() return settings.locked end,

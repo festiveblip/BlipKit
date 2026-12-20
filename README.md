@@ -85,9 +85,11 @@ Use `/bk dialogkey` to see your settings, `/bk dialogkey key F8` to change the p
 
 ## Kill Indicator
 
-Hostile, attackable units get a gold tick on their nameplate health bar and, when targeted, on the target frame's health bar. The bar gains an orange tint at or below the tick. This works with Blizzard and EllesmereUI health bars.
+Kill Indicator estimates the damage left in your DoTs, including Moonfire, Insect Swarm, Rake, Rip, Corruption, and Serpent Sting. On Blizzard and EllesmereUI target frames and nameplates, an orange segment shows that damage extending from current health toward empty. A skull means the tracked DoTs are expected to finish the enemy without another attack. Nothing is shown when the enemy has no tracked DoTs.
 
-The default threshold is 20%. Use `/bk killindicator` to check it, `/bk killindicator 35` (any whole percent from 1 to 99) to change it for this character, or `/bk killindicator reset` to restore 20%. The indicator shows a health threshold, not whether a particular ability is available.
+In Forever combat, when auras or tick damage are hidden, the estimate uses your spell casts, tooltip damage, and tick timing. It can differ from the actual damage dealt. Use `/bk disable killindicator` or `/bk enable killindicator` to toggle it.
+
+Tracking and StatusBar projection are adapted from [DoesItDie](https://github.com/swirllyman/DoesItDie) by Joe Greive ([MIT license](BlipKit/DoesItDie-LICENSE.txt)).
 
 ## Fishing
 

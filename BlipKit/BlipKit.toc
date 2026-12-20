@@ -29,6 +29,7 @@ DialogKey.lua
 Overlay.lua
 Surfaces.lua
 ProcAlerts.lua
+KillIndicatorDots.lua
 KillIndicator.lua
 TrinketMenu.lua
 Fishing.lua

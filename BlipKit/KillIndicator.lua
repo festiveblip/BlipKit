@@ -1,8 +1,9 @@
+-- StatusBar projection adapted from DoesItDie by Joe Greive (MIT; see DoesItDie-LICENSE.txt).
 local _, ns = ...
-local id, defaultThreshold = "killindicator", 20
-local settings, queued
+local id, dots = "killindicator", ns.KillIndicatorDots
 local plates, active, overlays = {}, {}, {}
-local highlightCurve, curveThreshold
+local queued, tickTimer
+local white = "Interface\\Buttons\\WHITE8X8"
 
 local function isSecret(value)
     return issecretvalue and issecretvalue(value)
@@ -21,7 +22,7 @@ end
 local function plateBar(unit)
     local base = C_NamePlate and C_NamePlate.GetNamePlateForUnit(unit)
     if not base or base:IsForbidden() then return end
-    if _G.EllesmereUI then
+    if _G.EllesmereNameplates_NS or _G.EllesmereUI then
         for _, child in ipairs({ base:GetChildren() }) do
             if not isSecret(child) and child.nameplate == base and child.health then
                 local shown = child:IsShown()
@@ -33,95 +34,66 @@ local function plateBar(unit)
     return frame and (frame.healthBar or frame.HealthBarsContainer and frame.HealthBarsContainer.healthBar)
 end
 
-local function position(marker, bar)
-    local fraction = settings.threshold / 100
-    if bar:GetReverseFill() then fraction = 1 - fraction end
-    local vertical = bar:GetOrientation() == "VERTICAL"
-    local size
-    if vertical then size = bar:GetHeight() else size = bar:GetWidth() end
-    if isSecret(size) then
-        marker:Hide()
-        return
-    end
-    marker:Show()
-    marker:ClearAllPoints()
-    local offset = size * fraction
-    if vertical then
-        marker:SetHeight(2)
-        marker:SetPoint("LEFT", bar, "BOTTOMLEFT", 0, offset)
-        marker:SetPoint("RIGHT", bar, "BOTTOMRIGHT", 0, offset)
-    else
-        marker:SetWidth(2)
-        marker:SetPoint("TOP", bar, "TOPLEFT", offset, 0)
-        marker:SetPoint("BOTTOM", bar, "BOTTOMLEFT", offset, 0)
-    end
-end
-
-local function getOverlay(bar)
-    if overlays[bar] then return overlays[bar] end
-    local overlay = CreateFrame("Frame", nil, bar)
-    overlay:Hide()
-    overlay:SetAllPoints(bar)
-    local highlight = overlay:CreateTexture(nil, "ARTWORK")
-    highlight:SetAllPoints(overlay)
-    highlight:SetColorTexture(1, 0.2, 0.05, 0.40)
-    local marker = overlay:CreateTexture(nil, "OVERLAY")
-    marker:SetColorTexture(1, 0.84, 0.25, 1)
-    overlay.highlight, overlay.marker = highlight, marker
-    bar:HookScript("OnSizeChanged", function()
-        if overlay:IsShown() then position(marker, bar) end
-    end)
-    overlays[bar] = overlay
-    return overlay
-end
-
-local function getHighlightCurve()
-    if not (UnitHealthPercent and C_CurveUtil and C_CurveUtil.CreateCurve and Enum.LuaCurveType) then return end
-    if curveThreshold ~= settings.threshold then
-        local curve = C_CurveUtil.CreateCurve()
-        curve:SetType(Enum.LuaCurveType.Step)
-        curve:AddPoint(0, 1)
-        -- Step switches at the point itself; keep equality on the visible side.
-        curve:AddPoint(settings.threshold / 100 + 0.0000001, 0)
-        highlightCurve, curveThreshold = curve, settings.threshold
-    end
-    return highlightCurve
-end
-
-local function updateHighlight(unit, overlay)
-    local health, maximum = UnitHealth(unit), UnitHealthMax(unit)
-    if isSecret(health) or isSecret(maximum) then
-        if UnitIsDeadOrGhost(unit) then
-            overlay:Hide()
-            return
-        end
-        local curve = getHighlightCurve()
-        overlay.highlight:SetShown(curve ~= nil)
-        if curve then overlay.highlight:SetAlpha(UnitHealthPercent(unit, true, curve)) end
-        overlay:Show()
-        return
-    end
-    overlay:SetShown(health > 0 and maximum > 0)
-    overlay.highlight:SetAlpha(1)
-    overlay.highlight:SetShown(health * 100 <= maximum * settings.threshold)
-end
-
 local function detach(unit)
     local overlay = active[unit]
     if not overlay then return end
-    overlay:Hide()
-    overlay.unit = nil
-    active[unit] = nil
+    overlay.root:Hide()
+    overlay.unit, active[unit] = nil, nil
 end
 
-local function setLayer(overlay, bar)
+local function projection(parent, r, g, b, a)
+    local bar = CreateFrame("StatusBar", nil, parent)
+    bar:SetStatusBarTexture(white)
+    bar:SetStatusBarColor(r, g, b, a)
+    return bar
+end
+
+local schedule
+local function getOverlay(bar)
+    if overlays[bar] then return overlays[bar] end
+    local root = CreateFrame("Frame", nil, bar)
+    root:Hide()
+    root:SetAllPoints(bar)
+    local clip = CreateFrame("Frame", nil, root)
+    clip:SetAllPoints(root)
+    clip:SetClipsChildren(true)
+    local current = projection(clip, 0, 0, 0, 0)
+    current:SetAllPoints(clip)
+    local damage = projection(clip, 1, 0.44, 0.15, 0.8)
+    local segment = root:CreateTexture(nil, "OVERLAY")
+    segment:SetColorTexture(1, 0.44, 0.15, 0.8)
+
+    -- The icon rides the end of a long StatusBar so the client can clip it using secret HP.
+    local window = CreateFrame("Frame", nil, root)
+    window:SetSize(16, 16)
+    window:SetPoint("LEFT", root, "RIGHT", 4, 0)
+    window:SetClipsChildren(true)
+    local lethal = projection(window, 0, 0, 0, 0)
+    lethal:SetSize(10000, 16)
+    lethal:SetPoint("RIGHT", window, "RIGHT")
+    local skull = lethal:CreateTexture(nil, "OVERLAY")
+    skull:SetSize(16, 16)
+    skull:SetTexture("Interface\\TargetingFrame\\UI-TargetingFrame-Skull")
+    skull:SetPoint("RIGHT", lethal:GetStatusBarTexture(), "RIGHT")
+
+    local overlay = {
+        root = root, clip = clip, current = current, damage = damage, segment = segment, window = window, lethal = lethal,
+    }
+    overlays[bar] = overlay
+    bar:HookScript("OnSizeChanged", function()
+        if overlay.unit then schedule() end
+    end)
+    return overlay
+end
+
+local function setLayer(w, bar)
     local strata, level = bar:GetFrameStrata(), bar:GetFrameLevel()
     if isSecret(strata) then strata = "HIGH" end
     local minimum = isSecret(level) and 50 or level + 1
     for _, child in ipairs({ bar:GetChildren() }) do
         if isSecret(child) then
             minimum = math.max(minimum, 50)
-        elseif child ~= overlay then
+        elseif child ~= w.root then
             local childStrata = child:GetFrameStrata()
             if isSecret(childStrata) then
                 minimum = math.max(minimum, 50)
@@ -131,44 +103,114 @@ local function setLayer(overlay, bar)
             end
         end
     end
-    overlay:SetFrameStrata(strata)
-    overlay:SetFrameLevel(minimum)
+    w.root:SetFrameStrata(strata)
+    w.root:SetFrameLevel(minimum)
+    w.clip:SetFrameLevel(minimum + 1)
+    w.current:SetFrameLevel(minimum + 2)
+    w.damage:SetFrameLevel(minimum + 3)
+    w.window:SetFrameLevel(minimum + 4)
+    w.lethal:SetFrameLevel(minimum + 5)
 end
 
-local function refresh(unit)
-    if not UnitCanAttack("player", unit) or not UnitIsEnemy("player", unit) then
+local function draw(w, bar, unit, total)
+    local health, maximum = UnitHealth(unit), UnitHealthMax(unit)
+    local secretHealth, secretMax = isSecret(health), isSecret(maximum)
+    if (not secretHealth and health <= 0) or (not secretMax and maximum <= 0) then return false end
+    local orientation, reversed = bar:GetOrientation(), bar:GetReverseFill()
+    local vertical = orientation == "VERTICAL"
+    local size = vertical and bar:GetHeight() or bar:GetWidth()
+    local current, damage = w.current, w.damage
+    current:SetMinMaxValues(0, maximum)
+    current:SetValue(health)
+    current:SetOrientation(orientation)
+    current:SetReverseFill(reversed)
+    damage:ClearAllPoints()
+    damage:SetOrientation(orientation)
+    local fill = current:GetStatusBarTexture()
+    if isSecret(size) then
+        damage:SetAllPoints(w.clip)
+        damage:SetReverseFill(reversed)
+    else
+        if vertical then
+            local left, right = reversed and "BOTTOMLEFT" or "TOPLEFT", reversed and "BOTTOMRIGHT" or "TOPRIGHT"
+            damage:SetPoint(left, fill, left)
+            damage:SetPoint(right, fill, right)
+            damage:SetHeight(size)
+        else
+            local top, bottom = reversed and "TOPLEFT" or "TOPRIGHT", reversed and "BOTTOMLEFT" or "BOTTOMRIGHT"
+            damage:SetPoint(top, fill, top)
+            damage:SetPoint(bottom, fill, bottom)
+            damage:SetWidth(size)
+        end
+        damage:SetReverseFill(not reversed)
+    end
+    damage:SetMinMaxValues(0, maximum)
+    damage:SetValue(total)
+    local readable = not secretHealth and not secretMax and not isSecret(size)
+    damage:SetShown(not readable)
+    w.segment:SetShown(readable)
+    if readable then
+        local start = math.max(0, math.min(1, (health - total) / maximum)) * size
+        local finish = math.min(1, health / maximum) * size
+        local low, high = start, finish
+        if reversed then low, high = size - finish, size - start end
+        w.segment:ClearAllPoints()
+        if vertical then
+            w.segment:SetPoint("BOTTOMLEFT", w.root, "BOTTOMLEFT", 0, low)
+            w.segment:SetPoint("TOPRIGHT", w.root, "BOTTOMRIGHT", 0, high)
+        else
+            w.segment:SetPoint("BOTTOMLEFT", w.root, "BOTTOMLEFT", low, 0)
+            w.segment:SetPoint("TOPRIGHT", w.root, "TOPLEFT", high, 0)
+        end
+    end
+    w.lethal:SetMinMaxValues(0, health)
+    w.lethal:SetValue(total)
+    w.window:SetShown(secretHealth or total >= health)
+    w.root:Show()
+    return true
+end
+
+local function refresh(unit, now)
+    local total = dots.total(unit, now)
+    if total <= 0 then detach(unit); return end
+    local attackable, enemy, dead = UnitCanAttack("player", unit), UnitIsEnemy("player", unit), UnitIsDeadOrGhost(unit)
+    if isSecret(attackable) or not attackable or isSecret(enemy) or not enemy or (not isSecret(dead) and dead) then
         detach(unit)
         return
     end
     local bar
     if unit == "target" then bar = targetBar() else bar = plateBar(unit) end
-    if not bar or bar:IsForbidden() then
+    if not bar or bar:IsForbidden() then detach(unit); return end
+    local w = getOverlay(bar)
+    if active[unit] ~= w then
         detach(unit)
-        return
+        if w.unit then detach(w.unit) end
+        active[unit], w.unit = w, unit
     end
-    local overlay = getOverlay(bar)
-    if active[unit] ~= overlay then
-        detach(unit)
-        if overlay.unit then detach(overlay.unit) end
-        active[unit] = overlay
-        overlay.unit = unit
-    end
-    setLayer(overlay, bar)
-    position(overlay.marker, bar)
-    updateHighlight(unit, overlay)
+    setLayer(w, bar)
+    if not draw(w, bar, unit, total) then detach(unit) end
 end
 
-local function refreshSafely(unit)
-    if not pcall(refresh, unit) then detach(unit) end
+local function refreshSafely(unit, now)
+    if not pcall(refresh, unit, now) then detach(unit) end
 end
 
 local function refreshAll()
     if not ns.IsEnabled(id) then return end
-    refreshSafely("target")
-    for unit in pairs(plates) do refreshSafely(unit) end
+    local now = GetTime()
+    local nextAt = dots.nextUpdate(now)
+    refreshSafely("target", now)
+    for unit in pairs(plates) do refreshSafely(unit, now) end
+    if tickTimer then tickTimer:Cancel(); tickTimer = nil end
+    if nextAt then
+        tickTimer = C_Timer.NewTimer(math.max(0.01, nextAt - now), function()
+            tickTimer = nil
+            schedule()
+        end)
+    end
 end
 
-local function schedule()
+schedule = function()
     if queued or not ns.IsEnabled(id) then return end
     queued = true
     C_Timer.After(0, function()
@@ -177,37 +219,23 @@ local function schedule()
     end)
 end
 
-local function validThreshold(value)
-    return type(value) == "number" and value >= 1 and value <= 99 and value % 1 == 0
-end
-
-local function configure(args)
-    if args == "" then
-        print(("Kill Indicator threshold: %d%%. Use /bk killindicator <1-99> or reset."):format(settings.threshold))
-        return
+local function sync(unit)
+    if ns.IsEnabled(id) and (unit == "target" or plates[unit]) then
+        dots.sync(unit)
+        schedule()
     end
-    local threshold = args:lower() == "reset" and defaultThreshold or tonumber(args)
-    if not validThreshold(threshold) then
-        print("Usage: /bk killindicator <1-99> or reset")
-        return
-    end
-    settings.threshold = threshold
-    refreshAll()
-    print(("Kill Indicator threshold: %d%%."):format(threshold))
 end
 
 ns.RegisterModule(id, {
     name = "Kill Indicator",
-    help = "killindicator [1-99|reset]",
-    commands = { killindicator = configure },
-    init = function(data)
-        settings = data
-        if not validThreshold(settings.threshold) then settings.threshold = defaultThreshold end
-    end,
+    init = function(data) data.threshold = nil end,
     setEnabled = function(enabled)
         if enabled then
-            refreshAll()
+            sync("target")
+            for unit in pairs(plates) do sync(unit) end
         else
+            dots.reset()
+            if tickTimer then tickTimer:Cancel(); tickTimer = nil end
             for unit in pairs(active) do detach(unit) end
         end
     end,
@@ -215,24 +243,38 @@ ns.RegisterModule(id, {
 
 ns.OnEvent("NAME_PLATE_UNIT_ADDED", function(_, unit)
     detach(unit)
+    dots.remove(unit)
     plates[unit] = true
-    schedule()
+    sync(unit)
 end)
 ns.OnEvent("NAME_PLATE_UNIT_REMOVED", function(_, unit)
     plates[unit] = nil
     detach(unit)
+    dots.remove(unit)
 end)
-ns.OnEvent("PLAYER_ENTERING_WORLD", schedule)
+ns.OnEvent("PLAYER_ENTERING_WORLD", function()
+    dots.reset()
+    sync("target")
+    for unit in pairs(plates) do sync(unit) end
+end)
 ns.OnEvent("PLAYER_TARGET_CHANGED", function()
     detach("target")
+    dots.remove("target")
+    sync("target")
+end)
+ns.OnEvent("UNIT_AURA", function(_, unit) sync(unit) end)
+ns.OnEvent("UNIT_SPELLCAST_SENT", function(_, unit, name, guid)
+    if unit == "player" and ns.IsEnabled(id) then dots.sent(name, guid) end
+end)
+ns.OnEvent("UNIT_SPELLCAST_SUCCEEDED", function(_, unit, guid, spell)
+    if unit ~= "player" or not ns.IsEnabled(id) then return end
+    dots.cast(guid, spell)
     schedule()
 end)
-for _, event in ipairs({ "UNIT_HEALTH", "UNIT_MAXHEALTH" }) do
-    ns.OnEvent(event, function(_, unit)
-        if active[unit] then updateHighlight(unit, active[unit]) end
-    end)
-end
-for _, event in ipairs({ "UNIT_FACTION", "UNIT_FLAGS" }) do
+ns.OnEvent("UNIT_COMBAT", function(_, ...)
+    if ns.IsEnabled(id) then dots.hit(...); schedule() end
+end)
+for _, event in ipairs({ "UNIT_HEALTH", "UNIT_MAXHEALTH", "UNIT_FACTION", "UNIT_FLAGS" }) do
     ns.OnEvent(event, function(_, unit)
         if unit == "target" or plates[unit] then schedule() end
     end)
