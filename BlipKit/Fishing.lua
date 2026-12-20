@@ -102,11 +102,14 @@ local function setCVar(name, value)
 end
 
 local function getSpellName(spellID)
+    local name
     if _G.C_Spell and _G.C_Spell.GetSpellInfo then
         local info = _G.C_Spell.GetSpellInfo(spellID)
-        return info and info.name
+        if ns.CanAccess(info) and type(info) == "table" then name = info.name end
+    elseif _G.GetSpellInfo then
+        name = _G.GetSpellInfo(spellID)
     end
-    if _G.GetSpellInfo then return _G.GetSpellInfo(spellID) end
+    if ns.CanAccess(name) and type(name) == "string" then return name end
 end
 
 local function fishingSpellName()
@@ -114,7 +117,7 @@ local function fishingSpellName()
 end
 
 local function isFishingSpell(spellID)
-    if not spellID then return false end
+    if not ns.CanAccess(spellID) or type(spellID) ~= "number" then return false end
     if FISHING_SPELLS[spellID] then return true end
     local name = getSpellName(spellID)
     return name ~= nil and name == fishingSpellName()
@@ -751,7 +754,7 @@ ns.OnEvent("PLAYER_LOGOUT", function()
 end)
 
 ns.OnEvent("UNIT_SPELLCAST_SENT", function(_, unit, _, _, spellID)
-    if not settings or not settings.active or unit ~= "player" then return end
+    if not settings or not settings.active or not ns.CanAccess(unit) or unit ~= "player" then return end
     if not isFishingSpell(spellID) then return end
     channeling = true
     waitingPostReel = false
@@ -760,27 +763,29 @@ ns.OnEvent("UNIT_SPELLCAST_SENT", function(_, unit, _, _, spellID)
 end)
 
 ns.OnEvent("UNIT_SPELLCAST_CHANNEL_START", function(_, unit, _, spellID)
-    if not settings or not settings.active or unit ~= "player" then return end
+    if not settings or not settings.active or not ns.CanAccess(unit) or unit ~= "player" then return end
     if not isFishingSpell(spellID) then return end
     channeling = true
     waitingPostReel = false
     reelToken = reelToken + 1
-    setCVar("SoftTargetInteractArc", "2")
-    if settings.autoLoot and not appliedAutoLootFix and _G.C_AutoLoot and _G.C_AutoLoot.SetUseAutoLootToggle then
-        pcall(_G.C_AutoLoot.SetUseAutoLootToggle, true)
-        appliedAutoLootFix = true
+    if not inCombat() then
+        setCVar("SoftTargetInteractArc", "2")
+        if settings.autoLoot and not appliedAutoLootFix and _G.C_AutoLoot and _G.C_AutoLoot.SetUseAutoLootToggle then
+            pcall(_G.C_AutoLoot.SetUseAutoLootToggle, true)
+            appliedAutoLootFix = true
+        end
     end
     updateBinding()
 end)
 
 ns.OnEvent("UNIT_SPELLCAST_CHANNEL_STOP", function(_, unit, _, spellID)
-    if not settings or not settings.active or unit ~= "player" then return end
+    if not settings or not settings.active or not ns.CanAccess(unit) or unit ~= "player" then return end
     if not isFishingSpell(spellID) then return end
     onChannelStop()
 end)
 
 local function onCastFailed(_, unit, _, spellID)
-    if not settings or not settings.active or unit ~= "player" then return end
+    if not settings or not settings.active or not ns.CanAccess(unit) or unit ~= "player" then return end
     if not isFishingSpell(spellID) then return end
     channeling = false
     waitingPostReel = false

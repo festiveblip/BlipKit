@@ -250,4 +250,69 @@ end
 event("PLAYER_ENTERING_WORLD")
 assert(find("FontString", "Legacy Quick Shots") and find("FontString", "7", "NumberFontNormalLarge"))
 report("Proc Alerts runtime: add/remove validation, options, sound transitions, combat gating, lock/save/reset and legacy buffs")
+
+local secret = setmetatable({}, {
+    __index = function() error("secret field access") end,
+    __lt = function() error("secret comparison") end,
+})
+local secretTable = setmetatable({}, getmetatable(secret))
+issecretvalue = function(value) return rawequal(value, secret) end
+assert(not ns.CanAccess(secret) and ns.CanAccess(nil))
+canaccessvalue = function(value) return not rawequal(value, secret) end
+issecrettable = function(value) return rawequal(value, secretTable) end
+assert(not ns.CanAccess(secret) and not ns.CanAccess(secretTable) and ns.CanAccess({}))
+
+cmd("procs add 98765")
+local reads = 0
+C_UnitAuras = {
+    GetAuraDataByIndex = function()
+        reads = reads + 1
+        error("Auras cannot be accessed when secret while tainted")
+    end,
+    GetPlayerAuraBySpellID = function(id)
+        if id == 16870 then error("Unqueryable aura") end
+        if id == 12536 then return aura(id, "Readable Clearcasting", 8) end
+        if id == 98765 then return aura(id, "Readable Custom ID", 6, 3) end
+        return secretTable
+    end,
+    GetAuraDataBySpellName = function(unit, name, filter)
+        assert(unit == "player" and filter == "HELPFUL")
+        if name == "Predator's Swiftness" then error("Unqueryable aura") end
+        if name == "Predatory Strikes" then return aura(nil, name, 4) end
+    end,
+}
+event("UNIT_AURA", secret)
+assert(reads == 0, "secret event tokens must not trigger aura reads")
+inCombat = true
+event("PLAYER_REGEN_DISABLED")
+event("UNIT_AURA", "player")
+assert(reads == 2 and find("FontString", "Readable Clearcasting") and find("FontString", "Readable Custom ID")
+    and find("FontString", "Predatory Strikes"))
+assert(find("FontString", "3", "NumberFontNormal") and find("FontString", "6", "NumberFontNormalLarge"))
+
+C_UnitAuras.GetPlayerAuraBySpellID = function() return secretTable end
+C_UnitAuras.GetAuraDataBySpellName = function() end
+C_UnitAuras.GetAuraDataByIndex = function(_, index)
+    if index == 1 then return secretTable end
+    if index == 2 then
+        return { spellId = 16870, name = secret, icon = secret, duration = secret,
+            expirationTime = secret, applications = secret }
+    end
+    if index == 3 then return { spellId = secret, name = secret } end
+    if index == 4 then return aura(17941, "Readable Shadow Trance", 10) end
+end
+event("UNIT_AURA", "player")
+local clearcasting = assert(find("FontString", "Clearcasting")).parent
+assert(clearcasting.stack.text == "" and clearcasting.timer.text == "" and clearcasting.icon.texture ~= secret)
+advance(1)
+assert(find("FontString", "Readable Shadow Trance") and not find("FontString", "Readable Custom ID"))
+C_UnitAuras.GetAuraDataByIndex = function() return nil end
+event("UNIT_AURA", "player")
+assert(not anchor:IsShown(), "empty scan clears restricted and readable cards")
+C_UnitAuras = nil
+UnitBuff = function() return secret end
+event("UNIT_AURA", "player")
+assert(not anchor:IsShown(), "secret legacy name does not produce an alert")
+canaccessvalue, issecretvalue, issecrettable = nil, nil, nil
+report("Proc Alerts runtime: restricted aura scans, ID and name fallback, secret fields, and empty results passed")
 print = report

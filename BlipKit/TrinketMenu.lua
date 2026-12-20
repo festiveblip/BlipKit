@@ -11,7 +11,11 @@ end
 
 local function trinketAt(bag, slot)
     local item = C_Container.GetContainerItemInfo(bag, slot)
-    if item and item.itemID and select(4, C_Item.GetItemInfoInstant(item.itemID)) == "INVTYPE_TRINKET" then
+    if not ns.CanAccess(item) or not item then return end
+    local id = item.itemID
+    if not ns.CanAccess(id) or type(id) ~= "number" then return end
+    local _, _, _, equipLoc = C_Item.GetItemInfoInstant(id)
+    if ns.CanAccess(equipLoc) and equipLoc == "INVTYPE_TRINKET" then
         return item
     end
 end
@@ -24,8 +28,10 @@ local function bagTrinkets()
             for slot = 1, C_Container.GetContainerNumSlots(bag) do
                 local item = trinketAt(bag, slot)
                 if item then
+                    local link, icon = item.hyperlink, item.iconFileID
                     entries[#entries + 1] = {
-                        bag = bag, slot = slot, id = item.itemID, link = item.hyperlink, icon = item.iconFileID,
+                        bag = bag, slot = slot, id = item.itemID,
+                        link = ns.CanAccess(link) and link or nil, icon = ns.CanAccess(icon) and icon or nil,
                     }
                 end
             end
@@ -35,7 +41,9 @@ local function bagTrinkets()
 end
 
 local function matches(entry, item)
-    return item and item.itemID == entry.id and (not entry.link or entry.link == item.hyperlink)
+    if not item or item.itemID ~= entry.id then return false end
+    local link = item.hyperlink
+    return not entry.link or ns.CanAccess(link) and entry.link == link
 end
 
 local function equip(entry, inventorySlot)
@@ -52,7 +60,7 @@ local function equip(entry, inventorySlot)
     end
     if not matches(entry, item) then
         print("Trinket Menu: That trinket is no longer in your bags.")
-    elseif item.isLocked or GetCursorInfo() or (SpellIsTargeting and SpellIsTargeting()) then
+    elseif not ns.CanAccess(item.isLocked) or item.isLocked or GetCursorInfo() or (SpellIsTargeting and SpellIsTargeting()) then
         print("Trinket Menu: The trinket or cursor is busy. Try again.")
     else
         C_Container.PickupContainerItem(bag, slot)
@@ -64,7 +72,9 @@ local function equip(entry, inventorySlot)
 end
 
 local function cooldown(widget, start, duration, enabled)
-    if enabled == 1 and start and duration then
+    if InCombatLockdown() and widget.IsProtected and widget:IsProtected() then return end
+    if ns.CanAccess(enabled) and ns.CanAccess(start) and ns.CanAccess(duration)
+        and enabled == 1 and type(start) == "number" and type(duration) == "number" then
         widget:SetCooldown(start, duration)
     else
         widget:SetCooldown(0, 0)
@@ -84,7 +94,8 @@ end
 
 local function refreshSlots()
     for _, button in ipairs(slots) do
-        button.icon:SetTexture(GetInventoryItemTexture("player", button.slot) or button.empty)
+        local icon = GetInventoryItemTexture("player", button.slot)
+        button.icon:SetTexture(ns.CanAccess(icon) and icon or button.empty)
         local entry = queued[button.slot]
         button.badge:SetTexture(entry and entry.icon)
         button.badge:SetShown(entry ~= nil)
@@ -93,7 +104,8 @@ local function refreshSlots()
 end
 
 local function hideTooltip(button)
-    if GameTooltip:GetOwner() == button then GameTooltip:Hide() end
+    local owner = GameTooltip:GetOwner()
+    if ns.CanAccess(owner) and owner == button then GameTooltip:Hide() end
 end
 
 local function closeMenu()
@@ -108,7 +120,9 @@ local function leave(button)
     hideTooltip(button)
     local owner = active
     C_Timer.After(0.15, function()
-        if active and active == owner and not active:IsMouseOver() and not menu:IsMouseOver() then
+        if not active or active ~= owner then return end
+        local overSlot, overMenu = active:IsMouseOver(), menu:IsMouseOver()
+        if ns.CanAccess(overSlot) and ns.CanAccess(overMenu) and not overSlot and not overMenu then
             closeMenu()
         end
     end)
@@ -195,6 +209,10 @@ local function refreshMenu()
     refreshCooldowns()
 end
 
+local function coordinate(value)
+    return ns.CanAccess(value) and type(value) == "number"
+end
+
 local function openMenu(button)
     if not visible() or dragging then return end
     if active then
@@ -207,13 +225,13 @@ local function openMenu(button)
     local centerX, centerY = UIParent:GetCenter()
     menu.tooltipAnchor = "ANCHOR_RIGHT"
     if slots[2].vertical then
-        if x > centerX then
+        if coordinate(x) and coordinate(centerX) and x > centerX then
             menu:SetPoint("TOPRIGHT", bar, "TOPLEFT")
         else
             menu:SetPoint("TOPLEFT", bar, "TOPRIGHT")
             menu.tooltipAnchor = "ANCHOR_LEFT"
         end
-    elseif y > centerY then
+    elseif coordinate(y) and coordinate(centerY) and y > centerY then
         menu:SetPoint("TOPLEFT", bar, "BOTTOMLEFT")
     else
         menu:SetPoint("BOTTOMLEFT", bar, "TOPLEFT")
@@ -241,12 +259,14 @@ local function stopDrag()
     bar:StopMovingOrSizing()
     if not save then return end
     local point, _, relativePoint, x, y = bar:GetPoint()
+    if not ns.CanAccess(point) or not ns.CanAccess(relativePoint) or type(point) ~= "string" then return end
     if relativePoint ~= point then
         local cx, cy = bar:GetCenter()
         local px, py = UIParent:GetCenter()
+        if not (coordinate(cx) and coordinate(cy) and coordinate(px) and coordinate(py)) then return end
         point, x, y = "CENTER", cx - px, cy - py
     end
-    settings.point, settings.x, settings.y = point, x, y
+    if coordinate(x) and coordinate(y) then settings.point, settings.x, settings.y = point, x, y end
 end
 
 local function makeBar()
@@ -289,7 +309,8 @@ local function makeBar()
         button:SetScript("OnDragStop", stopDrag)
         local badgeFrame = CreateFrame("Frame", nil, button)
         badgeFrame:SetAllPoints()
-        badgeFrame:SetFrameLevel(button.cooldown:GetFrameLevel() + 1)
+        local level = button.cooldown:GetFrameLevel()
+        if coordinate(level) then badgeFrame:SetFrameLevel(level + 1) end
         button.badge = croppedIcon(badgeFrame, "OVERLAY")
         button.badge:SetSize(15, 15)
         button.badge:SetPoint("TOPRIGHT", button, "TOPRIGHT", -2, -2)
@@ -298,7 +319,8 @@ local function makeBar()
             if not visible() or dragging then return end
             openMenu(self)
             GameTooltip:SetOwner(self, menu.tooltipAnchor)
-            if not GameTooltip:SetInventoryItem("player", self.slot) then
+            local hasItem = GameTooltip:SetInventoryItem("player", self.slot)
+            if ns.CanAccess(hasItem) and not hasItem then
                 GameTooltip:SetText("Trinket " .. i)
             end
             if queued[self.slot] then GameTooltip:AddLine("Swap queued. Right-click to cancel.", 1, 0.82, 0) end
@@ -329,7 +351,8 @@ local function updateVisibility()
     -- Secure buttons cannot be hidden during combat. Mask them and block clicks until combat ends.
     if InCombatLockdown() then
         bar:SetAlpha(shown and 1 or 0)
-        shield:SetShown(not shown and bar:IsShown())
+        local barShown = bar:IsShown()
+        shield:SetShown(not shown and (not ns.CanAccess(barShown) or barShown))
     else
         shield:Hide()
         bar:SetAlpha(1)

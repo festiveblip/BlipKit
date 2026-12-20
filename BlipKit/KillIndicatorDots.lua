@@ -24,7 +24,7 @@ local schools = { Holy = 2, Fire = 4, Nature = 8, Frost = 16, Shadow = 32, Arcan
 local targets, casts, recentHits = {}, {}, {}
 
 local function isSecret(value)
-    return issecretvalue and issecretvalue(value)
+    return not ns.CanAccess(value)
 end
 
 local function number(value)
@@ -37,15 +37,22 @@ local function read(fn, ...)
     if ok and not isSecret(value) then return value end
 end
 
+local function plateUnit(plate)
+    if plate.IsForbidden and plate:IsForbidden() then return end
+    local token, frame = plate.namePlateUnitToken, plate.UnitFrame
+    if not isSecret(token) and not token and not isSecret(frame) and frame then return frame.unit end
+    return token
+end
+
 local function plateToken(unit)
     if unit:match("^nameplate%d+$") then return unit end
     local plate = read(C_NamePlate and C_NamePlate.GetNamePlateForUnit, unit)
-    local token = plate and plate.namePlateUnitToken
-    if not isSecret(token) and not token and plate and plate.UnitFrame then token = plate.UnitFrame.unit end
-    if not isSecret(token) and type(token) == "string" and token:match("^nameplate%d+$") then return token end
+    local token = plate and read(plateUnit, plate)
+    if type(token) == "string" and token:match("^nameplate%d+$") then return token end
 end
 
 local function unitKey(unit)
+    if isSecret(unit) or type(unit) ~= "string" then return end
     local token = plateToken(unit)
     local guid = token and read(UnitGUID, token) or read(UnitGUID, unit)
     return guid or (token and "plate:" .. token) or (unit == "target" and unit or nil)
@@ -53,7 +60,7 @@ end
 
 local function definition(id, name)
     local spell = spells[id] or names[name]
-    if spell or not C_Spell then return spell end
+    if spell or not name or not C_Spell then return spell end
     for baseID, candidate in pairs(spells) do
         if read(C_Spell.GetSpellName, baseID) == name then return candidate end
     end
@@ -121,7 +128,7 @@ local function playerAuras(unit)
     for index = 1, 255 do
         local ok, aura = pcall(C_UnitAuras.GetAuraDataByIndex, unit, index, "HARMFUL|PLAYER")
         if not ok or isSecret(aura) then return end
-        if not aura then return auras end
+        if type(aura) ~= "table" then return auras end
         if isSecret(aura.spellId) or isSecret(aura.sourceUnit) or isSecret(aura.expirationTime)
             or isSecret(aura.duration) or isSecret(aura.applications) then return end
         if aura.sourceUnit == "player" then auras[#auras + 1] = aura end
@@ -130,9 +137,8 @@ local function playerAuras(unit)
 end
 
 function Dots.sync(unit)
-    if not read(UnitCanAttack, "player", unit) then return end
     local key = unitKey(unit)
-    if not key then return end
+    if not key or not read(UnitCanAttack, "player", unit) then return end
     local auras = playerAuras(unit)
     if not auras then return end
     local old, updated = targets[key] or {}, {}
@@ -204,7 +210,7 @@ function Dots.cast(castGUID, id)
     local _, class
     if UnitClass then _, class = UnitClass("player") end
     if previous and dot.spell.stacks and previous.expires > now
-        and (not dot.spell.class or dot.spell.class == class) then
+        and (not dot.spell.class or not isSecret(class) and dot.spell.class == class) then
         dot.stacks = math.min(dot.spell.stacks, previous.stacks + 1)
         local elapsed = math.max(previous.seen, math.floor((now - previous.start) / previous.interval))
         dot.start = previous.start + elapsed * previous.interval
@@ -306,6 +312,7 @@ function Dots.nextUpdate(now)
 end
 
 function Dots.remove(unit)
+    if isSecret(unit) or type(unit) ~= "string" then return end
     local key = unit == "target" and unit or "plate:" .. unit
     targets[key], recentHits[key] = nil, nil
 end

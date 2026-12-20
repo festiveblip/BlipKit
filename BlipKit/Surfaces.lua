@@ -1,5 +1,6 @@
 local _, ns = ...
 local paint = ns.PaintAcquisition
+local canAccess = ns.CanAccess
 local hooked = {}
 
 local function hook(name, callback)
@@ -18,7 +19,7 @@ local function hookUpdate(frame, callback)
 end
 
 local function unboundLoot(link)
-    if type(link) ~= "string" or (canaccessvalue and not canaccessvalue(link)) then return end
+    if not canAccess(link) or type(link) ~= "string" then return end
     local bindType = select(14, C_Item.GetItemInfo(link))
     local bind = Enum.ItemBind
     if bind and bindType ~= nil and (bindType == bind.None or bindType == bind.OnEquip) then return false end
@@ -28,6 +29,7 @@ local function roll(frame)
     local id = frame.rollID
     local link = id and _G.GetLootRollItemLink(id)
     local bound = id and select(5, _G.GetLootRollItemInfo(id))
+    if not canAccess(bound) then bound = nil end
     if bound == false then bound = unboundLoot(link) end
     paint(frame.IconFrame, link, bound, frame)
 end

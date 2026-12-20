@@ -1,6 +1,7 @@
 local _, ns = ...
 local ProcAlerts = {}
 ns.ProcAlerts = ProcAlerts
+local canAccess = ns.CanAccess
 
 local presets = {
     { key = "clearcasting", name = "Clearcasting", ids = { 16870, 12536, 16246 },
@@ -67,13 +68,13 @@ local function orderedProcs()
 end
 
 function ProcAlerts.Matches(proc, spellID, name)
-    if spellID and proc.id == spellID then return true end
-    if spellID then
+    if canAccess(spellID) and type(spellID) == "number" then
+        if proc.id == spellID then return true end
         for _, id in ipairs(proc.ids or {}) do
             if id == spellID then return true end
         end
     end
-    if not name or proc.id then return false end
+    if not canAccess(name) or type(name) ~= "string" or proc.id then return false end
     name = name:lower()
     return name == proc.name:lower() or (proc.alias and name == proc.alias:lower()) or false
 end
@@ -86,15 +87,55 @@ end
 
 local function readAura(index)
     if C_UnitAuras and C_UnitAuras.GetAuraDataByIndex then
-        return C_UnitAuras.GetAuraDataByIndex("player", index, "HELPFUL")
+        return pcall(C_UnitAuras.GetAuraDataByIndex, "player", index, "HELPFUL")
     end
     if UnitBuff then
-        local name, icon, applications, _, duration, expirationTime, _, _, _, spellId = UnitBuff("player", index)
+        local ok, name, icon, applications, _, duration, expirationTime, _, _, _, spellId =
+            pcall(UnitBuff, "player", index)
+        if not ok or not canAccess(name) then return false end
         if name then
-            return { name = name, icon = icon, applications = applications, duration = duration,
+            return true, { name = name, icon = icon, applications = applications, duration = duration,
                 expirationTime = expirationTime, spellId = spellId }
         end
     end
+    return true
+end
+
+local function auraField(value, kind)
+    if not canAccess(value) then return nil, true end
+    if type(value) == kind then return value end
+end
+
+local function normalizeAura(aura)
+    local spellId, secretId = auraField(aura.spellId, "number")
+    local name, secretName = auraField(aura.name, "string")
+    local icon, secretIcon = auraField(aura.icon, "number")
+    if not icon and not secretIcon then icon = auraField(aura.icon, "string") end
+    local duration, secretDuration = auraField(aura.duration, "number")
+    local expires, secretExpires = auraField(aura.expirationTime, "number")
+    local applications, secretStacks = auraField(aura.applications, "number")
+    return {
+        spellId = spellId, name = name, icon = icon, applications = applications,
+        expires = duration and duration > 0 and expires and expires > 0 and expires or nil,
+    }, secretId or secretName or secretIcon or secretDuration or secretExpires or secretStacks
+end
+
+local function queryProc(proc)
+    local api = C_UnitAuras
+    if not api then return end
+    local function query(get, ...)
+        if not get then return end
+        local ok, aura = pcall(get, ...)
+        if ok and canAccess(aura) and type(aura) == "table" then return normalizeAura(aura) end
+    end
+    if proc.id then return query(api.GetPlayerAuraBySpellID, proc.id) end
+    for _, id in ipairs(proc.ids or {}) do
+        local aura = query(api.GetPlayerAuraBySpellID, id)
+        if aura then return aura end
+    end
+    local aura = query(api.GetAuraDataBySpellName, "player", proc.name, "HELPFUL")
+    if aura or not proc.alias then return aura end
+    return query(api.GetAuraDataBySpellName, "player", proc.alias, "HELPFUL")
 end
 
 local function label(parent, template, value)
@@ -224,18 +265,34 @@ end
 local function refresh(sound)
     if not settings or not ns.IsEnabled("procs") then return end
     local current, now = {}, GetTime()
+    local restricted = false
     for index = 1, 255 do
-        local aura = readAura(index)
-        if not aura then break end
-        local expires = (aura.duration or 0) > 0 and (aura.expirationTime or 0) > 0 and aura.expirationTime or nil
-        if not expires or expires > now then
-            for _, proc in ipairs(watched) do
-                if settings.procs[proc.key].enabled and not current[proc.key]
-                    and ProcAlerts.Matches(proc, aura.spellId, aura.name) then
-                    current[proc.key] = {
-                        name = aura.name, expires = expires, icon = aura.icon, applications = aura.applications,
-                    }
+        local ok, raw = readAura(index)
+        if not ok then
+            restricted = true
+            break
+        elseif not canAccess(raw) then
+            restricted = true
+        elseif type(raw) ~= "table" then
+            break
+        else
+            local aura, hasSecrets = normalizeAura(raw)
+            restricted = restricted or hasSecrets
+            if not aura.expires or aura.expires > now then
+                for _, proc in ipairs(watched) do
+                    if settings.procs[proc.key].enabled and not current[proc.key]
+                        and ProcAlerts.Matches(proc, aura.spellId, aura.name) then
+                        current[proc.key] = aura
+                    end
                 end
+            end
+        end
+    end
+    if restricted then
+        for _, proc in ipairs(watched) do
+            if settings.procs[proc.key].enabled then
+                local aura = queryProc(proc)
+                if aura and (not aura.expires or aura.expires > now) then current[proc.key] = aura end
             end
         end
     end
@@ -265,7 +322,7 @@ tick = function(self, elapsed)
 end
 
 ns.OnEvent("UNIT_AURA", function(_, unit)
-    if unit == "player" then refresh(true) end
+    if canAccess(unit) and unit == "player" then refresh(true) end
 end)
 ns.OnEvent("PLAYER_ENTERING_WORLD", function()
     inCombat = UnitAffectingCombat("player")

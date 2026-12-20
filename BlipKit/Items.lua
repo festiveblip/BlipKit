@@ -8,9 +8,7 @@ local function slotKey(bag, slot)
     return bag .. ":" .. slot
 end
 
-local function readable(value)
-    return not canaccessvalue or canaccessvalue(value)
-end
+local readable = ns.CanAccess
 
 local function itemString(link)
     if readable(link) and type(link) == "string" then return link:match("item:[%-:%d]+") end

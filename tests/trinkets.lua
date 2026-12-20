@@ -40,7 +40,11 @@ function methods:SetTexCoord(...) self.coords = { ... } end
 function methods:SetColorTexture(...) self.color = { ... } end
 function methods:SetHighlightTexture(texture) self.highlight = texture end
 function methods:SetText(text) self.text = text end
-function methods:SetCooldown(start, duration) self.start, self.duration = start, duration end
+function methods:IsProtected() return self.protected end
+function methods:SetCooldown(start, duration)
+    assert(not self.protected or not combat, "cannot change a protected cooldown in combat")
+    self.start, self.duration = start, duration
+end
 function methods:StartMoving() self.moving = true end
 function methods:StopMovingOrSizing() self.moving = false end
 function methods:IsMouseOver() return self.hover end
@@ -223,6 +227,46 @@ menu.hover = false
 runScript(menu, "OnLeave")
 flushTimers()
 assert(not menu.shown)
+do
+    local secret = setmetatable({}, { __lt = function() error("secret comparison") end })
+    local inventory, container = GetInventoryItemCooldown, C_Container.GetContainerItemCooldown
+    local texture, getItem = GetInventoryItemTexture, C_Container.GetContainerItemInfo
+    issecretvalue = function(value) return rawequal(value, secret) end
+    combat = true
+    bar.GetCenter = function() return secret, secret end
+    UIParent.GetCenter = function() return nil, nil end
+    runScript(top, "OnEnter")
+    assert(menu.shown and menu.point[1] == "BOTTOMLEFT", "unreadable centers use the default horizontal anchor")
+    GetInventoryItemCooldown = function() return secret, 4, 1 end
+    C_Container.GetContainerItemCooldown = function() return 20, secret, secret end
+    event("SPELL_UPDATE_COOLDOWN")
+    event("BAG_UPDATE_COOLDOWN")
+    assert(top.cooldown.start == 0 and top.cooldown.duration == 0)
+    assert(items[1].cooldown.start == 0 and items[1].cooldown.duration == 0)
+    GetInventoryItemCooldown, C_Container.GetContainerItemCooldown = inventory, container
+    event("BAG_UPDATE_COOLDOWN")
+    assert(top.cooldown.start == 10 and items[1].cooldown.start == 20, "readable cooldowns recover")
+    top.cooldown.protected = true
+    GetInventoryItemCooldown = function() return 45, 9, 1 end
+    GetInventoryItemTexture = function() return secret end
+    C_Container.GetContainerItemInfo = function(bag, slot)
+        if bag == 0 then return secret end
+        return getItem(bag, slot)
+    end
+    event("PLAYER_EQUIPMENT_CHANGED", 13)
+    event("BAG_UPDATE_DELAYED")
+    assert(top.cooldown.start == 10 and top.icon.texture == 900 and #choices() == 1)
+    assert(choices()[1].icon.texture == 1103 and choices()[1].cooldown.start == 20)
+    GetInventoryItemTexture, C_Container.GetContainerItemInfo = texture, getItem
+    runScript(menu, "OnLeave")
+    flushTimers()
+    bar.GetCenter, UIParent.GetCenter, issecretvalue = nil, nil, nil
+    combat = false
+    event("PLAYER_REGEN_ENABLED")
+    assert(top.cooldown.start == 45 and top.icon.texture == 1201)
+    GetInventoryItemCooldown = inventory
+    report("Trinket Menu: secret cooldowns and unavailable menu coordinates passed")
+end
 runScript(top, "PostClick", "RightButton", false)
 assert(menu.shown)
 runScript(items[1], "OnClick")

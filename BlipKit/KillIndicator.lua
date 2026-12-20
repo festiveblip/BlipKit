@@ -1,18 +1,42 @@
 -- StatusBar projection adapted from DoesItDie by Joe Greive (MIT; see DoesItDie-LICENSE.txt).
 local _, ns = ...
 local id, dots = "killindicator", ns.KillIndicatorDots
-local plates, active, overlays = {}, {}, {}
+local plates, active, overlays, deferredHides = {}, {}, {}, {}
 local queued, tickTimer
 local white = "Interface\\Buttons\\WHITE8X8"
 local skullSize, skullBarWidth = 16, 10000
 
 local function isSecret(value)
-    return issecretvalue and issecretvalue(value)
+    return not ns.CanAccess(value)
+end
+
+local function read(api, ...)
+    local ok, value = pcall(api, ...)
+    if ok and not isSecret(value) then return value end
+end
+
+local function visibleHealth(frame)
+    if read(frame.IsVisible, frame) then return frame.Health end
+end
+
+local function shownPlateHealth(child, base)
+    local plate, health = child.nameplate, child.health
+    if not isSecret(plate) and plate == base and not isSecret(health) and health
+        and read(child.IsShown, child) then return health end
+end
+
+local function isUnit(unit)
+    return not isSecret(unit) and type(unit) == "string"
+end
+
+local function locked(frame)
+    return InCombatLockdown() and frame.IsProtected and frame:IsProtected()
 end
 
 local function targetBar()
     local eui = _G.EllesmereUIUnitFrames_Target
-    if eui and eui.Health and eui:IsVisible() then return eui.Health end
+    local health = not isSecret(eui) and eui and read(visibleHealth, eui)
+    if health then return health end
     local target = _G.TargetFrame
     local content = target and target.TargetFrameContent
     local main = content and content.TargetFrameContentMain
@@ -21,14 +45,12 @@ local function targetBar()
 end
 
 local function plateBar(unit)
-    local base = C_NamePlate and C_NamePlate.GetNamePlateForUnit(unit)
+    local base = C_NamePlate and read(C_NamePlate.GetNamePlateForUnit, unit)
     if not base or base:IsForbidden() then return end
     if _G.EllesmereNameplates_NS or _G.EllesmereUI then
         for _, child in ipairs({ base:GetChildren() }) do
-            if not isSecret(child) and child.nameplate == base and child.health then
-                local shown = child:IsShown()
-                if not isSecret(shown) and shown then return child.health end
-            end
+            local health = not isSecret(child) and read(shownPlateHealth, child, base)
+            if health then return health end
         end
     end
     local frame = base.UnitFrame
@@ -38,8 +60,14 @@ end
 local function detach(unit)
     local overlay = active[unit]
     if not overlay then return end
-    overlay.root:Hide()
     overlay.unit, active[unit] = nil, nil
+    local root = overlay.root
+    if locked(root) then
+        root:SetAlpha(0)
+        deferredHides[root] = true
+    else
+        pcall(root.Hide, root)
+    end
 end
 
 local function projection(parent, r, g, b, a)
@@ -116,8 +144,10 @@ end
 local function draw(w, bar, unit, total)
     local health, maximum = UnitHealth(unit), UnitHealthMax(unit)
     local secretHealth, secretMax = isSecret(health), isSecret(maximum)
-    if (not secretHealth and health <= 0) or (not secretMax and maximum <= 0) then return false end
+    if (not secretHealth and (type(health) ~= "number" or health <= 0))
+        or (not secretMax and (type(maximum) ~= "number" or maximum <= 0)) then return false end
     local orientation, reversed = bar:GetOrientation(), bar:GetReverseFill()
+    if isSecret(orientation) or isSecret(reversed) then return false end
     local vertical = orientation == "VERTICAL"
     local getSize = vertical and bar.GetHeight or bar.GetWidth
     local size = getSize(bar)
@@ -184,8 +214,17 @@ local function refresh(unit, now)
     end
     local bar
     if unit == "target" then bar = targetBar() else bar = plateBar(unit) end
-    if not bar or bar:IsForbidden() then detach(unit); return end
-    local w = getOverlay(bar)
+    if isSecret(bar) or not bar or bar:IsForbidden() then detach(unit); return end
+    local w = overlays[bar]
+    if not w then
+        if locked(bar) then detach(unit); return end
+        w = getOverlay(bar)
+    end
+    if locked(w.root) then detach(unit); return end
+    if deferredHides[w.root] then
+        w.root:SetAlpha(1)
+        deferredHides[w.root] = nil
+    end
     if active[unit] ~= w then
         detach(unit)
         if w.unit then detach(w.unit) end
@@ -224,7 +263,7 @@ schedule = function()
 end
 
 local function sync(unit)
-    if ns.IsEnabled(id) and (unit == "target" or plates[unit]) then
+    if isUnit(unit) and ns.IsEnabled(id) and (unit == "target" or plates[unit]) then
         dots.sync(unit)
         schedule()
     end
@@ -246,12 +285,14 @@ ns.RegisterModule(id, {
 })
 
 ns.OnEvent("NAME_PLATE_UNIT_ADDED", function(_, unit)
+    if not isUnit(unit) then return end
     detach(unit)
     dots.remove(unit)
     plates[unit] = true
     sync(unit)
 end)
 ns.OnEvent("NAME_PLATE_UNIT_REMOVED", function(_, unit)
+    if not isUnit(unit) then return end
     plates[unit] = nil
     detach(unit)
     dots.remove(unit)
@@ -266,12 +307,22 @@ ns.OnEvent("PLAYER_TARGET_CHANGED", function()
     dots.remove("target")
     sync("target")
 end)
+ns.OnEvent("PLAYER_REGEN_ENABLED", function()
+    for root in pairs(deferredHides) do
+        if not locked(root) then
+            pcall(root.Hide, root)
+            pcall(root.SetAlpha, root, 1)
+            deferredHides[root] = nil
+        end
+    end
+    schedule()
+end)
 ns.OnEvent("UNIT_AURA", function(_, unit) sync(unit) end)
 ns.OnEvent("UNIT_SPELLCAST_SENT", function(_, unit, name, guid)
-    if unit == "player" and ns.IsEnabled(id) then dots.sent(name, guid) end
+    if isUnit(unit) and unit == "player" and ns.IsEnabled(id) then dots.sent(name, guid) end
 end)
 ns.OnEvent("UNIT_SPELLCAST_SUCCEEDED", function(_, unit, guid, spell)
-    if unit ~= "player" or not ns.IsEnabled(id) then return end
+    if not isUnit(unit) or unit ~= "player" or not ns.IsEnabled(id) then return end
     dots.cast(guid, spell)
     schedule()
 end)
@@ -280,6 +331,6 @@ ns.OnEvent("UNIT_COMBAT", function(_, ...)
 end)
 for _, event in ipairs({ "UNIT_HEALTH", "UNIT_MAXHEALTH", "UNIT_FACTION", "UNIT_FLAGS" }) do
     ns.OnEvent(event, function(_, unit)
-        if unit == "target" or plates[unit] then schedule() end
+        if isUnit(unit) and (unit == "target" or plates[unit]) then schedule() end
     end)
 end

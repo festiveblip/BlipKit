@@ -3,6 +3,15 @@ local modules, order, commands, events, updates = {}, {}, {}, {}, {}
 local frame = CreateFrame("Frame")
 local db, ready, queued
 
+function ns.CanAccess(value)
+    if canaccessvalue then
+        if not canaccessvalue(value) then return false end
+    elseif issecretvalue and issecretvalue(value) then
+        return false
+    end
+    return not (type(value) == "table" and issecrettable and issecrettable(value))
+end
+
 function ns.OnEvent(event, callback)
     if not events[event] then
         events[event] = {}

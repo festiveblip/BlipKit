@@ -238,6 +238,36 @@ assert(cvars.autoLootDefault == "1" and autoLootToggleCalls == 1)
 assert(overrides.MOUSEWHEELDOWN and overrides.MOUSEWHEELDOWN.kind == "spell" and overrides.MOUSEWHEELDOWN.value == "Fishing")
 assert(hudShown and hudText == "Fishing: Cast [MOUSEWHEELDOWN]")
 
+do
+    local secret = {}
+    issecretvalue = function(value) return rawequal(value, secret) end
+    local getSpellInfo = C_Spell.GetSpellInfo
+    C_Spell.GetSpellInfo = function(id)
+        assert(not issecretvalue(id), "spell name lookup cannot accept a secret spell ID")
+        if id == 42 then return { name = secret } end
+        return getSpellInfo(id)
+    end
+    fire("UNIT_SPELLCAST_SENT", secret, nil, "unknown", 7620)
+    fire("UNIT_SPELLCAST_SENT", "player", nil, "unknown", secret)
+    fire("UNIT_SPELLCAST_CHANNEL_START", "player", "unknown", secret)
+    fire("UNIT_SPELLCAST_CHANNEL_STOP", "player", "unknown", secret)
+    fire("UNIT_SPELLCAST_FAILED", "player", "unknown", secret)
+    fire("UNIT_SPELLCAST_FAILED_QUIET", secret, "unknown", 7620)
+    assert(not ns.Fishing.IsFishingSpell(42))
+    assert(overrides.MOUSEWHEELDOWN.kind == "spell", "secret casts must not change the active binding")
+    combat = true
+    fire("PLAYER_REGEN_DISABLED")
+    cvars.SoftTargetInteractArc = "1"
+    fire("UNIT_SPELLCAST_CHANNEL_START", "player", "cast-in-combat", 7620)
+    assert(cvars.SoftTargetInteractArc == "1", "channel events cannot change the CVar in combat")
+    fire("UNIT_SPELLCAST_FAILED", "player", "cast-in-combat", 7620)
+    combat = false
+    fire("PLAYER_REGEN_ENABLED")
+    assert(overrides.MOUSEWHEELDOWN.kind == "spell")
+    C_Spell.GetSpellInfo, issecretvalue = getSpellInfo, nil
+    print("Fishing module: restricted spellcast payloads and combat CVar writes passed")
+end
+
 -- 3. Cast -> Channel Start (Forever spell ID) -> Reel -> Channel Stop with mousewheel debounce + Loot.
 fire("UNIT_SPELLCAST_SENT", "player", nil, "cast-1", 1240983)
 assert(overrides.MOUSEWHEELDOWN and overrides.MOUSEWHEELDOWN.kind == "command" and overrides.MOUSEWHEELDOWN.value == "INTERACTTARGET")

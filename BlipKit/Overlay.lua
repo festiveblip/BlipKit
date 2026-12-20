@@ -21,6 +21,11 @@ local function anchor(icon, host, point, x, y)
     icon:SetPoint(point, host, point, x, y)
 end
 
+local function geometry(value, fallback)
+    if readable(value) and type(value) == "number" then return value end
+    return fallback
+end
+
 local function paintSpecs(state, specs, point, y)
     local badges = state.badges
     if not specs and not badges then return end
@@ -30,7 +35,7 @@ local function paintSpecs(state, specs, point, y)
     end
     local count = specs and #specs or 0
     if count > 0 then
-        local size = math.min(10, math.floor((state.host:GetWidth() - count - 1) / count))
+        local size = math.min(10, math.floor((geometry(state.host:GetWidth(), 0) - count - 1) / count))
         if size < 3 then size = 5 end
         for i, spec in ipairs(specs) do
             local badge = badges[i]
@@ -64,7 +69,7 @@ local function paint(state)
     if value and not state.valueIcon then
         state.valueIcon = state.host:CreateTexture(nil, "OVERLAY", nil, 7)
     end
-    local height = state.host:GetHeight()
+    local height = geometry(state.host:GetHeight(), 0)
     local room = height > 0 and height - (specs and 12 or 2) or 27
     local size = math.max(1, math.min(13, value and expired and math.floor((room - 1) / 2) or room))
     if value then
@@ -94,7 +99,8 @@ function ns.PaintAcquisition(button, link, bound, owner, icon)
         if icon then
             host = CreateFrame("Frame", nil, button)
             host:SetAllPoints(icon)
-            host:SetFrameLevel(button:GetFrameLevel() + 1)
+            local level = geometry(button:GetFrameLevel())
+            if level then host:SetFrameLevel(level + 1) end
         end
         state = { host = host, prospective = true }
         buttons[button] = state
@@ -270,7 +276,7 @@ TooltipDataProcessor.AddTooltipPostCall(Enum.TooltipDataType.Item, function(tool
     local key = itemKey(link)
     if not key or markedTips[tooltip] == key then return end
     local owner = tooltip:GetOwner()
-    local state = buttons[owner] or buttons[tooltipOwners[owner]]
+    local state = readable(owner) and (buttons[owner] or buttons[tooltipOwners[owner]])
     local specs
     if state and itemKey(state.link) == key then
         specs = Gear.Specs(state)

@@ -38,7 +38,7 @@ local cursorIDs = {}
 local function read(api, ...)
     if not api then return end
     local ok, value = pcall(api, ...)
-    if ok and (not issecretvalue or not issecretvalue(value)) then return value end
+    if ok and ns.CanAccess(value) then return value end
 end
 
 local function setCVar(name, value)
@@ -53,7 +53,7 @@ end
 local function position()
     if not UnitPosition then return end
     local ok, x, y = pcall(UnitPosition, "player")
-    if not ok or (issecretvalue and (issecretvalue(x) or issecretvalue(y))) then return end
+    if not ok or not ns.CanAccess(x) or not ns.CanAccess(y) then return end
     if type(x) == "number" and type(y) == "number" then return x, y end
 end
 
@@ -248,7 +248,7 @@ ns.OnEvent("PLAYER_LOGIN", function()
     C_Timer.NewTicker(0.12, function() refresh(false) end)
 end)
 ns.OnEvent("CVAR_UPDATE", function(_, name)
-    if not ready or writing or (issecretvalue and issecretvalue(name)) or type(name) ~= "string"
+    if not ready or writing or not ns.CanAccess(name) or type(name) ~= "string"
         or not watched[name:lower()] then return end
     if reapply then reapply:Cancel() end
     reapply = C_Timer.NewTimer(1, function()
@@ -273,12 +273,14 @@ ns.OnEvent("PLAYER_SOFT_INTERACT_CHANGED", function()
     if not writing then refresh(false) end
 end)
 ns.OnEvent("NAME_PLATE_UNIT_ADDED", function(_, token)
+    if not ns.CanAccess(token) or type(token) ~= "string" then return end
     plates[token] = true
     if not writing and not anchor then refresh(false) end
 end)
 ns.OnEvent("NAME_PLATE_UNIT_REMOVED", function(_, token)
+    if not ns.CanAccess(token) or type(token) ~= "string" then return end
     plates[token] = nil
-    if anchor and anchor == read(C_NamePlate.GetNamePlateForUnit, token) then hide() end
+    if anchor and anchor == read(C_NamePlate and C_NamePlate.GetNamePlateForUnit, token) then hide() end
 end)
 ns.OnEvent("PLAYER_INTERACTION_MANAGER_FRAME_SHOW", function(_, kind)
     windows[kind] = true

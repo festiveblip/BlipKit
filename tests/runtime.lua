@@ -154,6 +154,16 @@ do
         sparklesTicker()
         assert(glint.color[1] > glint.color[2] and sparklesFrame.label.text == "Copper Vein")
 
+        local plateAPI, secret = C_NamePlate, {}
+        issecretvalue = function(value) return rawequal(value, secret) end
+        C_NamePlate = nil
+        event("NAME_PLATE_UNIT_REMOVED", "nameplate1")
+        C_NamePlate = { GetNamePlateForUnit = function() error("nameplate became inaccessible") end }
+        event("NAME_PLATE_UNIT_REMOVED", secret)
+        event("NAME_PLATE_UNIT_REMOVED", "nameplate1")
+        assert(sparklesFrame.shown)
+        C_NamePlate, issecretvalue = plateAPI, nil
+
         local originalPrint = print
         print = function() end
         SlashCmdList.BLIPKIT("disable sparkles")
@@ -738,6 +748,25 @@ GameTooltip.GetOwner = function() return roll end
 GameTooltip.GetItem = function() return "Hat", rollLinks[1] end
 tipUpdate(GameTooltip)
 assert(lines[3] == "Would be best owned: Balance, Feral Cat, Feral Bear")
+do
+    local secret = setmetatable({}, {
+        __sub = function() error("secret dimension subtraction") end,
+        __lt = function() error("secret dimension comparison") end,
+    })
+    issecretvalue = function(value) return rawequal(value, secret) end
+    local width, height, lootInfo = rollButton.GetWidth, rollButton.GetHeight, GetLootRollItemInfo
+    rollButton.GetWidth, rollButton.GetHeight = function() return secret end, function() return secret end
+    GetLootRollItemInfo = function() return nil, nil, nil, nil, secret end
+    showRoll(1)
+    assert(shown(rollIcons) == druidIcons and rollIcons[1].size == 5, "secret dimensions use fallback badge size")
+    GameTooltip.GetOwner = function() return secret end
+    GameTooltip.GetItem = function() return "Other item", rollLinks[2] end
+    tipUpdate(GameTooltip)
+    GameTooltip.GetOwner = function() return roll end
+    GameTooltip.GetItem = function() return "Hat", rollLinks[1] end
+    rollButton.GetWidth, rollButton.GetHeight, GetLootRollItemInfo = width, height, lootInfo
+    issecretvalue = nil
+end
 SetItemButtonQuality(lootButton, 2, rollLinks[1])
 assert(shown(lootIcons) == druidIcons, "prospective loot row")
 SetItemButtonQuality(lootButton, nil, nil)
@@ -1592,9 +1621,13 @@ end
 local function testKillIndicator()
     local globals = { "CreateFrame", "GetTime", "issecretvalue", "UnitCanAttack", "UnitIsEnemy", "UnitHealth",
         "UnitHealthMax", "UnitIsDeadOrGhost", "UnitGUID", "UnitName", "UnitPower", "C_Spell", "C_UnitAuras",
-        "C_NamePlate", "EllesmereNameplates_NS", "TargetFrame", "EllesmereUIUnitFrames_Target", "GetModifiedClick" }
+        "C_NamePlate", "EllesmereNameplates_NS", "TargetFrame", "EllesmereUIUnitFrames_Target", "GetModifiedClick",
+        "InCombatLockdown", "canaccessvalue", "issecrettable" }
     local saved = {}
     for _, key in ipairs(globals) do saved[key] = _G[key] end
+    local combat
+    InCombatLockdown = function() return combat end
+    local blocked = 0
     local function frame(parent)
         local f = { children = {}, level = 4, strata = "MEDIUM", width = 100, height = 20, shown = true }
         if parent then table.insert(parent.children, f) end
@@ -1627,9 +1660,14 @@ local function testKillIndicator()
         function f:SetMinMaxValues(_, maximum) self.maximum = maximum end
         function f:SetValue(value) self.value = value end
         function f:SetClipsChildren(clips) self.clips = clips end
-        function f:Show() self.shown = true end
-        function f:Hide() self.shown = false end
-        function f:SetShown(shown) self.shown = shown end
+        function f:IsProtected() return self.protected end
+        function f:SetAlpha(alpha) self.alpha = alpha end
+        function f:SetShown(shown)
+            if combat and self.protected then blocked = blocked + 1; error("protected visibility") end
+            self.shown = shown
+        end
+        function f:Show() self:SetShown(true) end
+        function f:Hide() self:SetShown(false) end
         function f:IsShown() return self.shown end
         f.IsVisible = f.IsShown
         function f:IsForbidden() return self.forbidden end
@@ -1648,8 +1686,12 @@ local function testKillIndicator()
         wake = { at = now + delay, run = run, Cancel = function(self) self.cancelled = true end }
         return wake
     end
-    local secret = {}
+    local secret, secretTable = {}, setmetatable({}, {
+        __index = function() error("secret aura table indexed") end,
+    })
     issecretvalue = function(value) return rawequal(value, secret) end
+    canaccessvalue = function(value) return not rawequal(value, secret) end
+    issecrettable = function(value) return rawequal(value, secretTable) end
     local first = { name = "Hogger", hp = 80, max = 100 }
     local second = { name = "Gnoll", hp = 75, max = 200 }
     local units = { target = first, nameplate1 = first, nameplate2 = second }
@@ -1710,6 +1752,12 @@ local function testKillIndicator()
     end
     cast(8921, first, "party1")
     assert(#target.children == 0, "other players' casts are ignored")
+    cast(8921, first, secret)
+    event("UNIT_SPELLCAST_SUCCEEDED", "player", secret, 8921)
+    event("UNIT_SPELLCAST_SUCCEEDED", "player", "secret-spell", secret)
+    ns.KillIndicatorDots.sync(secret)
+    ns.KillIndicatorDots.remove(secret)
+    assert(ns.KillIndicatorDots.total(secret, now) == 0 and #target.children == 0)
     local getCVarBool = C_CVar.GetCVarBool
     local nativeMouseover = true
     C_CVar.GetCVarBool = function(cvar) return cvar == "enableMouseoverCast" and nativeMouseover end
@@ -1731,6 +1779,34 @@ local function testKillIndicator()
     target.OnSizeChanged()
     event("UNIT_HEALTH", "target")
     assert(damage.width == 200)
+    local getWidth, getHealth = target.GetWidth, UnitHealth
+    target.GetWidth = function() error("bar dimensions unavailable") end
+    target.OnSizeChanged()
+    flushRefresh()
+    assert(not targetOverlay.shown and plateOverlay.shown, "throwing size read hides only its overlay")
+    target.GetWidth = getWidth
+    UnitHealth = function(unit)
+        if unit == "target" then error("health unavailable") end
+        return getHealth(unit)
+    end
+    event("UNIT_HEALTH", "target")
+    assert(not targetOverlay.shown and plateOverlay.shown, "throwing health read hides only its overlay")
+    UnitHealth = getHealth
+    local scan = C_UnitAuras.GetAuraDataByIndex
+    event("NAME_PLATE_UNIT_ADDED", secret)
+    event("NAME_PLATE_UNIT_REMOVED", secret)
+    event("UNIT_HEALTH", secret)
+    event("UNIT_AURA", secret)
+    C_UnitAuras.GetAuraDataByIndex = function() error("restricted aura scan") end
+    event("UNIT_AURA", "target")
+    projection(targetOverlay, 36, 80, 100, false)
+    C_UnitAuras.GetAuraDataByIndex = function() return secretTable end
+    event("UNIT_AURA", "target")
+    projection(targetOverlay, 36, 80, 100, false)
+    C_UnitAuras.GetAuraDataByIndex = function() return { sourceUnit = "player", spellId = secret } end
+    event("UNIT_AURA", "target")
+    projection(targetOverlay, 36, 80, 100, false)
+    C_UnitAuras.GetAuraDataByIndex = scan
     cast(5570, first)
     first.hp = 60
     event("UNIT_HEALTH", "target")
@@ -1784,15 +1860,39 @@ local function testKillIndicator()
     euiPlate.nameplate, euiPlate.health, euiTarget.Health = plate, frame(euiPlate), frame(euiTarget)
     euiTarget.Health.orientation, euiTarget.Health.reverse = "VERTICAL", true
     EllesmereNameplates_NS, EllesmereUIUnitFrames_Target = {}, euiTarget
+    combat, euiTarget.Health.protected = true, true
+    event("UNIT_HEALTH", "target")
+    assert(#euiTarget.Health.children == 0 and blocked == 0, "protected bar setup waits for combat to end")
+    combat = false
+    event("PLAYER_REGEN_ENABLED")
     event("UNIT_HEALTH", "target")
     local euiTargetOverlay, euiPlateOverlay = euiTarget.Health.children[1], euiPlate.health.children[1]
     assert(not targetOverlay.shown and not plateOverlay.shown)
     local vertical = projection(euiTargetOverlay, 90, 75, 200, true)
     projection(euiPlateOverlay, 90, 75, 200, true)
     assert(vertical.orientation == "VERTICAL" and not vertical.reverse and vertical.point == "BOTTOMRIGHT")
+    local visible, health = euiTarget.IsVisible, euiPlate.health
+    euiTarget.IsVisible = function() error("target UI inaccessible") end
+    euiPlate.health = secret
+    event("UNIT_HEALTH", "target")
+    projection(targetOverlay, 90, 75, 200, true)
+    projection(plateOverlay, 90, 75, 200, true)
+    euiTarget.IsVisible, euiPlate.health = visible, health
+    euiPlate.nameplate = secret
+    event("UNIT_HEALTH", "target")
+    projection(euiTargetOverlay, 90, 75, 200, true)
+    projection(plateOverlay, 90, 75, 200, true)
+    euiPlate.nameplate = plate
+    event("UNIT_HEALTH", "target")
+    combat, euiTargetOverlay.protected = true, true
     second.hp = 0
     event("UNIT_HEALTH", "target")
+    event("PLAYER_TARGET_CHANGED")
+    assert(euiTargetOverlay.alpha == 0 and blocked == 0, "protected overlay is masked without attempting Hide")
+    combat = false
+    event("PLAYER_REGEN_ENABLED")
     assert(not euiTargetOverlay.shown and not euiPlateOverlay.shown)
+    assert(euiTargetOverlay.alpha == 1 and blocked == 0)
     second.hp = 75
     second.auras = {
         { spellId = 172, sourceUnit = "player", expirationTime = now + 18, duration = 18 },
