@@ -2,6 +2,7 @@ local _, ns = ...
 local id, defaultThreshold = "killindicator", 20
 local settings, queued
 local plates, active, overlays = {}, {}, {}
+local highlightCurve, curveThreshold
 
 local function isSecret(value)
     return issecretvalue and issecretvalue(value)
@@ -74,14 +75,34 @@ local function getOverlay(bar)
     return overlay
 end
 
+local function getHighlightCurve()
+    if not (UnitHealthPercent and C_CurveUtil and C_CurveUtil.CreateCurve and Enum.LuaCurveType) then return end
+    if curveThreshold ~= settings.threshold then
+        local curve = C_CurveUtil.CreateCurve()
+        curve:SetType(Enum.LuaCurveType.Step)
+        curve:AddPoint(0, 1)
+        -- Step switches at the point itself; keep equality on the visible side.
+        curve:AddPoint(settings.threshold / 100 + 0.0000001, 0)
+        highlightCurve, curveThreshold = curve, settings.threshold
+    end
+    return highlightCurve
+end
+
 local function updateHighlight(unit, overlay)
     local health, maximum = UnitHealth(unit), UnitHealthMax(unit)
     if isSecret(health) or isSecret(maximum) then
-        overlay.highlight:Hide()
+        if UnitIsDeadOrGhost(unit) then
+            overlay:Hide()
+            return
+        end
+        local curve = getHighlightCurve()
+        overlay.highlight:SetShown(curve ~= nil)
+        if curve then overlay.highlight:SetAlpha(UnitHealthPercent(unit, true, curve)) end
         overlay:Show()
         return
     end
     overlay:SetShown(health > 0 and maximum > 0)
+    overlay.highlight:SetAlpha(1)
     overlay.highlight:SetShown(health * 100 <= maximum * settings.threshold)
 end
 

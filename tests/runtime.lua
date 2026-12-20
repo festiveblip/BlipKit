@@ -1126,6 +1126,7 @@ do
         function frame:IsVisible() return self.shown end
         function frame:IsForbidden() return self.forbidden end
         function frame:SetColorTexture() end
+        function frame:SetAlpha(alpha) self.alpha = alpha end
         function frame:CreateTexture(_, layer)
             local texture = widget()
             self.textures[layer] = texture
@@ -1144,6 +1145,7 @@ do
     UnitIsEnemy = function(_, unit) return units[unit] and not units[unit].neutral end
     UnitHealth = function(unit) return units[unit].health end
     UnitHealthMax = function(unit) return units[unit].maximum end
+    UnitIsDeadOrGhost = function(unit) return units[unit].dead end
     C_NamePlate = { GetNamePlateForUnit = function(unit) return plates[unit] end }
     local target, plate = widget(), widget()
     TargetFrame = { TargetFrameContent = { TargetFrameContentMain = { HealthBarsContainer = { HealthBar = target } } } }
@@ -1175,6 +1177,55 @@ do
     units.nameplate1.maximum = 100
     event("UNIT_MAXHEALTH", "nameplate1")
     assert(plateOverlay.textures.ARTWORK.shown, "highlight returns once both values are readable")
+
+    do
+        local visible, transparent, builds, percentCalls = {}, {}, 0, 0
+        issecretvalue = function(value) return value == secret or value == visible or value == transparent end
+        Enum.LuaCurveType = { Step = 1 }
+        C_CurveUtil = { CreateCurve = function()
+            builds = builds + 1
+            local points = {}
+            return {
+                SetType = function(_, kind) assert(kind == Enum.LuaCurveType.Step) end,
+                AddPoint = function(_, x, y) points[#points + 1] = { x, y } end,
+                Evaluate = function(_, x)
+                    local y = points[1][2]
+                    for _, point in ipairs(points) do
+                        if x < point[1] then break end
+                        y = point[2]
+                    end
+                    return y
+                end,
+            }
+        end }
+        UnitHealthPercent = function(unit, predicted, curve)
+            assert(predicted and (issecretvalue(units[unit].health) or issecretvalue(units[unit].maximum)))
+            percentCalls = percentCalls + 1
+            return curve:Evaluate(units[unit].ratio) == 1 and visible or transparent
+        end
+        local mob, tint = units.nameplate1, plateOverlay.textures.ARTWORK
+        mob.health, mob.ratio = secret, 0.19
+        event("UNIT_HEALTH", "nameplate1")
+        assert(tint.shown and rawequal(tint.alpha, visible), "secret sub-threshold alpha is passed directly to the texture")
+        mob.ratio = 0.20
+        event("UNIT_HEALTH", "nameplate1")
+        assert(rawequal(tint.alpha, visible), "the secret path highlights exact threshold health")
+        mob.health, mob.maximum, mob.ratio = 21, secret, 0.21
+        event("UNIT_MAXHEALTH", "nameplate1")
+        assert(plateOverlay.shown and rawequal(tint.alpha, transparent) and builds == 1,
+            "secret max health can clear the highlight without hiding the tick or rebuilding the curve")
+        SlashCmdList.BLIPKIT("killindicator 35")
+        assert(rawequal(tint.alpha, visible) and builds == 2, "threshold changes rebuild the secret curve immediately")
+        mob.dead = true
+        event("UNIT_HEALTH", "nameplate1")
+        assert(not plateOverlay.shown and percentCalls == 4, "dead units do not use the secret highlight")
+        mob.dead, mob.health, mob.maximum = false, 21, 100
+        event("UNIT_MAXHEALTH", "nameplate1")
+        assert(plateOverlay.shown and tint.shown and tint.alpha == 1 and percentCalls == 4,
+            "returning to readable health clears secret alpha and uses plain comparison")
+        SlashCmdList.BLIPKIT("killindicator reset")
+        print("Mock runtime: secret health drives texture alpha through a cached threshold curve")
+    end
 
     local getStrata, getLevel = target.GetFrameStrata, target.GetFrameLevel
     target.GetFrameStrata = function() return secret end
