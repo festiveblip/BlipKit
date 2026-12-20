@@ -90,6 +90,7 @@ for _, module in ipairs({
     { "tsm", "TSM Markers" }, { "gear", "Gear Upgrades" }, { "dungeons", "Dungeon Browser" },
     { "dialogkey", "DialogKey" }, { "procs", "Proc Alerts" }, { "killindicator", "Kill Indicator" },
     { "trinkets", "Trinket Menu" }, { "fishing", "Fishing" },
+    { "combattext", "Combat Text" },
 }) do
     control(window, module[2]):Click()
     local toggle = control(window, "Enable " .. module[2])
@@ -98,6 +99,14 @@ for _, module in ipairs({
     toggle:Click()
     assert(modules[module[1]].enabled, module[1])
 end
+
+control(window, "Lock the Combat Text anchor"):Click()
+assert(not modules.combattext.locked and BlipKitCombatTextAnchor:IsVisible())
+control(window, "Lock the Combat Text anchor"):Click()
+assert(modules.combattext.locked and not BlipKitCombatTextAnchor:IsShown())
+control(window, "Reset anchor position"):Click()
+assert(not modules.combattext.position)
+control(window, "Fishing"):Click()
 
 control(window, "Show the draggable fishing HUD"):Click()
 assert(not modules.fishing.hud)

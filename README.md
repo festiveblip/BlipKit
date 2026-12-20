@@ -10,11 +10,13 @@ In WoWUp, choose **Install from URL** and enter `https://github.com/festiveblip/
 
 Open **BlipKit Settings** with `/bk` or `/blip`, by left-clicking the **BK** minimap button, or from **Options → AddOns → BlipKit**. If you use a minimap button collector such as EllesmereUI's, look for **BK** in its button group. From settings you can enable modules, change their options, open the Dungeon Browser, and use tools like marker refresh and item diagnostics. Drag the button around the map to reposition it when it's not in a collector; hide or reset it from **General**.
 
+**New in 1.3.0:** Combat Text shows likely misses, resists, and immunities and estimates how many visible enemies each Hurricane tick hits.
+
 **New in 1.2.2:** BlipKit handles restricted combat data and protected UI operations more safely during boss fights. Proc Alerts keeps readable buff details and countdowns even when the full aura scan is restricted.
 
 **New in 1.2.1:** BlipKit registers its launcher with LibDataBroker and LibDBIcon so minimap button collectors can find it. Existing visibility and position settings carry over. The Trinket Menu bar and flyout now use a flat, borderless style. Kill Indicator replaces the static 20% tick with an estimate of remaining DoT damage and a skull when that damage is expected to be lethal.
 
-All modules are enabled by default. Run `/bk modules` to list the toggleable modules and `/bk enable <module>` or `/bk disable <module>` to change one: `gear` (Gear Upgrades), `tsm` (TSM Markers), `dungeons` (Dungeon Browser), `dialogkey` (DialogKey), `procs` (Proc Alerts), `killindicator` (Kill Indicator), `trinkets` (Trinket Menu), or `fishing` (Fishing). Sparkles is always on. Choices are saved per character. The browser can still compare against owned gear when gear badges are disabled. Every `/bk` command also works with `/blip`.
+All modules are enabled by default. Run `/bk modules` to list the toggleable modules and `/bk enable <module>` or `/bk disable <module>` to change one: `gear` (Gear Upgrades), `tsm` (TSM Markers), `dungeons` (Dungeon Browser), `dialogkey` (DialogKey), `procs` (Proc Alerts), `combattext` (Combat Text), `killindicator` (Kill Indicator), `trinkets` (Trinket Menu), or `fishing` (Fishing). Sparkles is always on. Choices are saved per character. The browser can still compare against owned gear when gear badges are disabled. Every `/bk` command also works with `/blip`.
 
 - `/bk help` lists the commands. `/bk toggle` suspends or resumes both kinds of item markers and their tooltip lines without changing individual module settings or disabling other features.
 - `/bk refresh` rescores with current weights and the latest accessible bank contents, and refreshes TSM prices. Closing the bank retains the last scanned contents; reopen it after bank changes made on another character.
@@ -85,6 +87,14 @@ Use `/bk dialogkey` to see your settings, `/bk dialogkey key F8` to change the p
 - `/bk procs add <spell name or ID>` and `/bk procs remove <spell name or ID>` manage custom buffs. Use the settings to turn presets off.
 - `/bk procs reset` restores defaults, including position and the watch list.
 
+## Combat Text
+
+Combat Text shows likely outgoing immunities, full resists, misses, and other failed attacks (such as dodges or absorbs). Forever doesn't identify the attacker in these events, so BlipKit only shows results that line up with your own recent attack or Hurricane tick, and skips misses while grouped or when you have a pet to avoid mixing up attacks.
+
+`Hurricane ~N` estimates how many enemies a tick hit, counting only enemies with visible nameplates. Enable enemy nameplates for the most useful count. Other nearby damage can affect the estimate, and enemies without visible plates aren't counted.
+
+In `/bk → Combat Text`, enable or disable the module, unlock the anchor to drag it, or reset its position. The same anchor controls are available with `/bk combattext lock`, `/bk combattext unlock`, and `/bk combattext reset`.
+
 ## Kill Indicator
 
 Kill Indicator estimates the damage left in your DoTs, including Moonfire, Insect Swarm, Rake, Rip, Corruption, and Serpent Sting. On Blizzard and EllesmereUI target frames and nameplates, an orange segment shows that damage extending from current health toward empty. A skull means the tracked DoTs are expected to finish the enemy without another attack. Nothing is shown when the enemy has no tracked DoTs.
@@ -105,7 +115,7 @@ Two-keybind, Angleur-style one-button fishing:
 
 Add a Lua file to `BlipKit/BlipKit.toc` and call `ns.RegisterModule(id, { name = "…", init = …, setEnabled = …, commands = … })` to add a module. The core owns slash dispatch and persistence; `init(settings)` can initialize defaults and `setEnabled(enabled)` can update UI immediately. Modules can subscribe through `ns.OnEvent` and `ns.OnRefresh`, and use `ns.IsEnabled(id)` to gate their work.
 
-From the repo root, run `texlua tests/rules.lua`, `texlua tests/runtime.lua`, `texlua tests/procs.lua`, `texlua tests/trinkets.lua`, and `texlua tests/fishing.lua`.
+From the repo root, run `texlua tests/rules.lua`, `texlua tests/runtime.lua`, `texlua tests/procs.lua`, `texlua tests/trinkets.lua`, `texlua tests/fishing.lua`, and `texlua tests/combattext.lua`.
 
 For a UI smoke test in the WoW Forever build of wow-ui-sim, run `wow-sim --no-saved-vars --addons-path "$PWD" --exec-lua @"$PWD/tests/settings-wowf.lua" lua-errors`.
 

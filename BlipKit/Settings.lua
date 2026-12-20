@@ -206,6 +206,7 @@ local summaries = {
     dungeons = "Browse dungeon and raid drops and compare them with your own gear.",
     dialogkey = "Use a primary key and number keys to respond to dialog choices.",
     procs = "Watch player buffs and customize how their alerts appear.",
+    combattext = "See likely misses, resists, and immunities, plus estimated Hurricane hits.",
     killindicator = "Show remaining damage from your DoTs on nameplates and the target frame.",
     trinkets = "Use or swap equipped trinkets from a movable two-slot bar.",
     fishing = "Swap fishing gear and use one action key to cast and catch.",
@@ -244,6 +245,10 @@ local function addControls(id, page, settings, controls)
             toggle = checkButton,
             input = editBox,
         })
+    elseif id == "combattext" then
+        checkbox(controls, "Lock the Combat Text anchor", 0, 0, function() return settings.locked end,
+            function(checked) ns.RunCommand(checked and "combattext lock" or "combattext unlock") end)
+        place(button(controls, "Reset anchor position", 160, run("combattext reset")), controls, 0, 35)
     elseif id == "trinkets" then
         checkbox(controls, "Show the trinket bar", 0, 0, function() return settings.shown end, run("trinkets"))
         checkbox(controls, "Lock the trinket bar in place", 0, 35, function() return settings.locked end,
@@ -308,8 +313,16 @@ local function buildWindow()
         local controls = CreateFrame("Frame", nil, page)
         controls:SetPoint("TOPLEFT", 0, -94)
         controls:SetPoint("BOTTOMRIGHT")
-        checkbox(page, "Enable " .. modules[id].name, 0, 56, function() return ns.IsEnabled(id) end,
+        local toggle = checkbox(page, "Enable " .. modules[id].name, 0, 56, function() return ns.IsEnabled(id) end,
             function(checked) ns.SetModuleEnabled(id, checked) end)
+        if id == "combattext" then
+            toggle:SetScript("OnEnter", function(self)
+                GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+                GameTooltip:SetText("Hurricane counts are estimates based on visible enemy nameplates only.", 1, 1, 1, 1, true)
+                GameTooltip:Show()
+            end)
+            toggle:SetScript("OnLeave", function() GameTooltip:Hide() end)
+        end
         local disabled = paragraph(page, "Enable this module to use its controls.", 98)
         watch(function()
             controls:SetShown(settings[id].enabled)
