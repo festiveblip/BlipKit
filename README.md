@@ -8,7 +8,9 @@ In WoWUp, choose **Install from URL** and enter `https://github.com/festiveblip/
 
 ## Modules and commands
 
-All modules are enabled by default. Run `/bk modules` to list them and `/bk enable <module>` or `/bk disable <module>` to change one: `gear` (Gear Upgrades), `tsm` (TSM Markers), or `dungeons` (Dungeon Browser). Choices are saved per character. The browser can still compare against owned gear when gear badges are disabled. Every `/bk` command also works with `/blip`.
+All modules are enabled by default. Run `/bk modules` to list them and `/bk enable <module>` or `/bk disable <module>` to change one: `gear` (Gear Upgrades), `tsm` (TSM Markers), `dungeons` (Dungeon Browser), or `trinkets` (Trinket Menu). Choices are saved per character. The browser can still compare against owned gear when gear badges are disabled. Every `/bk` command also works with `/blip`.
+
+- `/bk trinkets` (or `/bk tm`) toggles the Trinket Menu. Left-click an equipped trinket to use it, or hover its slot to pick a replacement from your bags. Swaps selected in combat are queued until combat ends; right-click the slot to cancel. Use `lock` / `unlock` to control dragging, `orient` to rotate, or `reset` to restore the default position.
 
 - `/bk toggle` (or just `/bk`) suspends or resumes both kinds of markers and their tooltip lines without changing individual module settings. It does not disable the Dungeon Browser.
 - `/bk refresh` rescores with current weights and the latest accessible bank contents, and refreshes TSM prices. Closing the bank retains the last scanned contents; reopen it after bank changes made on another character.
@@ -17,7 +19,7 @@ All modules are enabled by default. Run `/bk modules` to list them and `/bk enab
 
 ## Markers
 
-- **Spec icons along the bottom:** a bag or bank item gets a Starfall icon for Balance, a Cat Form icon for Feral Cat, and a Bear Form icon for Feral Bear. Hover to see the matching specs. Forever Leveling BiS supplies the verdict when installed; otherwise, the addon compares equipped gear, bags, and cached bank itself. It never equips, moves, or sells anything.
+- **Spec icons along the bottom:** a bag or bank item gets a Starfall icon for Balance, a Cat Form icon for Feral Cat, and a Bear Form icon for Feral Bear. Hover to see the matching specs. Forever Leveling BiS supplies the verdict when installed; otherwise, the addon compares equipped gear, bags, and cached bank itself. Gear Upgrades never equips, moves, or sells anything.
 - **Character sheet and Alt-hover:** hold Alt over a slot to see the same badges and TSM markers on its equipment alternatives. Equipped badges are at the top of the slot, or at the bottom if EllesmereUI puts item levels at the top. Equipped items can get the Disenchant icon, but never the coin or watch. Other players' Inspect slots are unchanged.
 - **Best owned:** bag, bank, character-sheet, and Alt-hover badges identify one best owned setup per spec, not every item that beats what's equipped. Rings and trinkets can each have at most two winners.
 - **Item data:** disenchant markers update when delayed quality data arrives. Cosmetic gear, including Green Winter Hat, is excluded from upgrade scoring. Unresolved items do not cause repeated load requests and inventory refreshes.
@@ -57,6 +59,6 @@ This is an item-score comparison, not a simulator: it does not optimize full-set
 
 Add a Lua file to `BlipKit/BlipKit.toc` and call `ns.RegisterModule(id, { name = "…", init = …, setEnabled = …, commands = … })` to add a module. The core owns slash dispatch and persistence; `init(settings)` can initialize defaults and `setEnabled(enabled)` can update UI immediately. Modules can subscribe through `ns.OnEvent` and `ns.OnRefresh`, and use `ns.IsEnabled(id)` to gate their work.
 
-Run `lua tests/rules.lua` and `lua tests/runtime.lua` from the repo root.
+Run `lua tests/rules.lua`, `lua tests/runtime.lua`, and `lua tests/trinkets.lua` from the repo root.
 
 **Data from ForeverDB.net (https://foreverdb.net)** — pinned to edlsh's v3.10.0 bundled snapshot, client build 1.60.1.71346, ForeverDB data version 2026-12-11.9e8e42fc, ForeverDB Helper 1.11.0. `Data/Gear.lua`, `Data/GearSources.lua`, `Data/Loot.lua`, and `Data/HelperGear.lua` (upstream Helper/Gear.lua) are shipped unchanged. See `Data/LICENSE.txt`, `Data/NOTICE.txt`, and `Data/COPYING.txt` for GPL-3.0 and attribution terms. BlipKit source is distributed under GPL-3.0.

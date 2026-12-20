@@ -1,0 +1,403 @@
+local _, ns = ...
+local settings, bar, menu, shield, active, dragging, loggedIn
+local slots, choices, queued = {}, {}, {}
+local bagNames = { "Backpack", "Bag_1", "Bag_2", "Bag_3", "Bag_4", "ReagentBag" }
+local defaults = { point = "CENTER", x = 0, y = -150, locked = false, vertical = true, shown = true }
+local size, gap, columns = 36, 4, 6
+
+local function visible()
+    return ns.IsEnabled("trinkets") and settings.shown
+end
+
+local function trinketAt(bag, slot)
+    local item = C_Container.GetContainerItemInfo(bag, slot)
+    if item and item.itemID and select(4, C_Item.GetItemInfoInstant(item.itemID)) == "INVTYPE_TRINKET" then
+        return item
+    end
+end
+
+local function bagTrinkets()
+    local entries = {}
+    for _, name in ipairs(bagNames) do
+        local bag = Enum.BagIndex[name]
+        if bag ~= nil then
+            for slot = 1, C_Container.GetContainerNumSlots(bag) do
+                local item = trinketAt(bag, slot)
+                if item then
+                    entries[#entries + 1] = {
+                        bag = bag, slot = slot, id = item.itemID, link = item.hyperlink, icon = item.iconFileID,
+                    }
+                end
+            end
+        end
+    end
+    return entries
+end
+
+local function matches(entry, item)
+    return item and item.itemID == entry.id and (not entry.link or entry.link == item.hyperlink)
+end
+
+local function equip(entry, inventorySlot)
+    local bag, slot = entry.bag, entry.slot
+    local item = trinketAt(bag, slot)
+    if not matches(entry, item) then
+        for _, candidate in ipairs(bagTrinkets()) do
+            if entry.id == candidate.id and (not entry.link or entry.link == candidate.link) then
+                bag, slot = candidate.bag, candidate.slot
+                item = trinketAt(bag, slot)
+                break
+            end
+        end
+    end
+    if not matches(entry, item) then
+        print("Trinket Menu: That trinket is no longer in your bags.")
+    elseif item.isLocked or GetCursorInfo() then
+        print("Trinket Menu: The trinket or cursor is busy. Try again.")
+    else
+        C_Container.PickupContainerItem(bag, slot)
+        if CursorHasItem() then
+            EquipCursorItem(inventorySlot)
+            if CursorHasItem() then ClearCursor() end
+        end
+    end
+end
+
+local function cooldown(widget, start, duration, enabled)
+    if enabled == 1 and start and duration then
+        widget:SetCooldown(start, duration)
+    else
+        widget:SetCooldown(0, 0)
+    end
+end
+
+local function refreshCooldowns()
+    for _, button in ipairs(slots) do
+        cooldown(button.cooldown, GetInventoryItemCooldown("player", button.slot))
+    end
+    if not active then return end
+    for _, button in ipairs(choices) do
+        local entry = button.entry
+        if entry then cooldown(button.cooldown, C_Container.GetContainerItemCooldown(entry.bag, entry.slot)) end
+    end
+end
+
+local function refreshSlots()
+    for _, button in ipairs(slots) do
+        button.icon:SetTexture(GetInventoryItemTexture("player", button.slot) or button.empty)
+        local entry = queued[button.slot]
+        button.badge:SetTexture(entry and entry.icon)
+        button.badge:SetShown(entry ~= nil)
+    end
+    refreshCooldowns()
+end
+
+local function hideTooltip(button)
+    if GameTooltip:GetOwner() == button then GameTooltip:Hide() end
+end
+
+local function closeMenu()
+    if not active then return end
+    hideTooltip(active)
+    for _, button in ipairs(choices) do hideTooltip(button) end
+    active = nil
+    menu:Hide()
+end
+
+local function leave(button)
+    hideTooltip(button)
+    local owner = active
+    C_Timer.After(0.15, function()
+        if active and active == owner and not active:IsMouseOver() and not menu:IsMouseOver() then
+            closeMenu()
+        end
+    end)
+end
+
+local function makeButton(parent, template)
+    local button = CreateFrame("Button", nil, parent, template)
+    button:SetSize(size, size)
+    button.icon = button:CreateTexture(nil, "ARTWORK")
+    button.icon:SetAllPoints()
+    button:SetHighlightTexture("Interface\\Buttons\\ButtonHilight-Square", "ADD")
+    button.cooldown = CreateFrame("Cooldown", nil, button, "CooldownFrameTemplate")
+    button.cooldown:SetAllPoints()
+    button:SetScript("OnLeave", leave)
+    return button
+end
+
+local function makeChoice()
+    local button = makeButton(menu)
+    button:SetScript("OnEnter", function(self)
+        local entry = self.entry
+        if not entry then return end
+        GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+        GameTooltip:SetBagItem(entry.bag, entry.slot)
+        GameTooltip:Show()
+    end)
+    button:SetScript("OnClick", function(self)
+        local entry, owner = self.entry, active
+        if not entry or not owner or not visible() then return end
+        closeMenu()
+        if InCombatLockdown() then
+            queued[owner.slot] = entry
+        else
+            equip(entry, owner.slot)
+        end
+        refreshSlots()
+    end)
+    return button
+end
+
+local function refreshMenu()
+    if not active then return end
+    local entries = bagTrinkets()
+    for i, entry in ipairs(entries) do
+        local button = choices[i] or makeChoice()
+        choices[i] = button
+        if button.entry then hideTooltip(button) end
+        button.entry = entry
+        button.icon:SetTexture(entry.icon)
+        button:SetPoint("TOPLEFT", menu, "TOPLEFT", gap + (i - 1) % columns * (size + gap),
+            -gap - math.floor((i - 1) / columns) * (size + gap))
+        button:Show()
+    end
+    for i = #entries + 1, #choices do
+        local button = choices[i]
+        hideTooltip(button)
+        button.entry = nil
+        button:Hide()
+    end
+    menu.empty:SetShown(#entries == 0)
+    menu:SetSize(#entries == 0 and 108 or gap + math.min(#entries, columns) * (size + gap),
+        gap + math.max(1, math.ceil(#entries / columns)) * (size + gap))
+    refreshCooldowns()
+end
+
+local function openMenu(button)
+    if not visible() or dragging then return end
+    if active then
+        active = button
+        return
+    end
+    active = button
+    menu:ClearAllPoints()
+    local x, y = bar:GetCenter()
+    local centerX, centerY = UIParent:GetCenter()
+    menu.tooltipAnchor = "ANCHOR_RIGHT"
+    if slots[2].vertical then
+        if x > centerX then
+            menu:SetPoint("TOPRIGHT", bar, "TOPLEFT")
+        else
+            menu:SetPoint("TOPLEFT", bar, "TOPRIGHT")
+            menu.tooltipAnchor = "ANCHOR_LEFT"
+        end
+    elseif y > centerY then
+        menu:SetPoint("TOPLEFT", bar, "BOTTOMLEFT")
+    else
+        menu:SetPoint("BOTTOMLEFT", bar, "TOPLEFT")
+    end
+    refreshMenu()
+    menu:Show()
+end
+
+local function layout()
+    if InCombatLockdown() then return end
+    bar:ClearAllPoints()
+    bar:SetPoint(settings.point, UIParent, settings.point, settings.x, settings.y)
+    slots[2].vertical = settings.vertical
+    slots[2]:ClearAllPoints()
+    slots[2]:SetPoint("TOPLEFT", bar, "TOPLEFT", settings.vertical and 0 or size + gap,
+        settings.vertical and -(size + gap) or 0)
+    bar:SetSize(settings.vertical and size or size * 2 + gap, settings.vertical and size * 2 + gap or size)
+end
+
+local function stopDrag()
+    if not dragging or InCombatLockdown() then return end
+    local save = dragging == true
+    dragging = nil
+    bar:StopMovingOrSizing()
+    if not save then return end
+    local point, _, relativePoint, x, y = bar:GetPoint()
+    if relativePoint ~= point then
+        local cx, cy = bar:GetCenter()
+        local px, py = UIParent:GetCenter()
+        point, x, y = "CENTER", cx - px, cy - py
+    end
+    settings.point, settings.x, settings.y = point, x, y
+end
+
+local function makeBar()
+    bar = CreateFrame("Frame", nil, UIParent)
+    bar:SetMovable(true)
+    bar:SetClampedToScreen(true)
+    shield = CreateFrame("Frame", nil, UIParent)
+    shield:SetAllPoints(bar)
+    shield:SetFrameStrata("HIGH")
+    shield:EnableMouse(true)
+    shield:Hide()
+
+    menu = CreateFrame("Frame", nil, UIParent, "BackdropTemplate")
+    menu:SetFrameStrata("DIALOG")
+    menu:SetClampedToScreen(true)
+    menu:SetBackdrop({ bgFile = "Interface\\Buttons\\WHITE8X8" })
+    menu:SetBackdropColor(0.08, 0.08, 0.08, 0.95)
+    menu:EnableMouse(true)
+    menu:SetScript("OnLeave", leave)
+    menu.empty = menu:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+    menu.empty:SetPoint("CENTER")
+    menu.empty:SetText("No bag trinkets")
+    menu:Hide()
+
+    for i = 1, 2 do
+        local button = makeButton(bar, "SecureActionButtonTemplate")
+        local slot, empty = GetInventorySlotInfo("Trinket" .. (i - 1) .. "Slot")
+        button.slot, button.empty = slot, empty
+        slots[i] = button
+        button:SetAttribute("type1", "item")
+        button:SetAttribute("item1", tostring(slot))
+        button:RegisterForClicks("AnyUp", "AnyDown")
+        button:RegisterForDrag("LeftButton")
+        button:SetScript("OnDragStart", function()
+            if not visible() or settings.locked or InCombatLockdown() then return end
+            closeMenu()
+            dragging = true
+            bar:StartMoving()
+        end)
+        button:SetScript("OnDragStop", stopDrag)
+        local badgeFrame = CreateFrame("Frame", nil, button)
+        badgeFrame:SetAllPoints()
+        badgeFrame:SetFrameLevel(button.cooldown:GetFrameLevel() + 1)
+        button.badge = badgeFrame:CreateTexture(nil, "OVERLAY")
+        button.badge:SetSize(15, 15)
+        button.badge:SetPoint("TOPRIGHT", button)
+
+        button:SetScript("OnEnter", function(self)
+            if not visible() or dragging then return end
+            openMenu(self)
+            GameTooltip:SetOwner(self, menu.tooltipAnchor)
+            if not GameTooltip:SetInventoryItem("player", self.slot) then
+                GameTooltip:SetText("Trinket " .. i)
+            end
+            if queued[self.slot] then GameTooltip:AddLine("Swap queued. Right-click to cancel.", 1, 0.82, 0) end
+            GameTooltip:Show()
+        end)
+        button:HookScript("PostClick", function(self, mouseButton, down)
+            if mouseButton ~= "RightButton" or down or not visible() then return end
+            if queued[self.slot] then
+                queued[self.slot] = nil
+                closeMenu()
+                refreshSlots()
+            else
+                openMenu(self)
+            end
+        end)
+    end
+    slots[1]:SetPoint("TOPLEFT", bar)
+    layout()
+end
+
+local function updateVisibility()
+    if not bar then return end
+    local shown = visible()
+    if not shown then
+        stopDrag()
+        closeMenu()
+    end
+    -- Secure buttons cannot be hidden during combat. Mask them and block clicks until combat ends.
+    if InCombatLockdown() then
+        bar:SetAlpha(shown and 1 or 0)
+        shield:SetShown(not shown and bar:IsShown())
+    else
+        shield:Hide()
+        bar:SetAlpha(1)
+        bar:SetShown(shown)
+    end
+end
+
+local function updateBar()
+    if not loggedIn or not UIParent then return end
+    if not bar and not InCombatLockdown() and visible() then makeBar() end
+    updateVisibility()
+    if bar then refreshSlots() end
+end
+
+local function command(args)
+    args = args:lower()
+    if args == "" then
+        settings.shown = not settings.shown
+        updateBar()
+    elseif args == "lock" or args == "unlock" then
+        settings.locked = args == "lock"
+        if settings.locked then stopDrag() end
+        print("Trinket Menu " .. (settings.locked and "locked." or "unlocked."))
+    elseif args == "orient" or args == "horizontal" or args == "vertical" or args == "reset" then
+        stopDrag()
+        if args == "reset" then
+            if dragging then dragging = "reset" end
+            settings.point, settings.x, settings.y = defaults.point, defaults.x, defaults.y
+        elseif args == "orient" then
+            settings.vertical = not settings.vertical
+        else
+            settings.vertical = args == "vertical"
+        end
+        closeMenu()
+        if bar then layout() end
+    else
+        print("Usage: /bk trinkets [lock|unlock|orient|horizontal|vertical|reset]")
+    end
+end
+
+ns.RegisterModule("trinkets", {
+    name = "Trinket Menu",
+    init = function(saved)
+        settings = saved
+        for key, value in pairs(defaults) do
+            if settings[key] == nil then settings[key] = value end
+        end
+    end,
+    setEnabled = function(enabled)
+        if not enabled then queued = {} end
+        updateBar()
+    end,
+    commands = { trinkets = command, tm = command },
+    help = "trinkets [lock|unlock|orient|reset]",
+    status = function()
+        print(("Trinket Menu: %s%s"):format(visible() and "shown" or "hidden",
+            ns.IsEnabled("trinkets") and (settings.locked and ", locked" or ", unlocked") or " (disabled)"))
+    end,
+})
+
+ns.OnEvent("PLAYER_LOGIN", function()
+    loggedIn = true
+    updateBar()
+end)
+
+ns.OnEvent("PLAYER_EQUIPMENT_CHANGED", function()
+    if bar and visible() then refreshSlots() end
+end)
+ns.OnEvent("BAG_UPDATE_DELAYED", refreshMenu)
+ns.OnEvent("SPELL_UPDATE_COOLDOWN", function()
+    if bar and visible() then refreshCooldowns() end
+end)
+ns.OnEvent("PLAYER_REGEN_ENABLED", function()
+    stopDrag()
+    if bar then
+        closeMenu()
+        layout()
+    end
+    if not ns.IsEnabled("trinkets") then
+        updateVisibility()
+        return
+    end
+    if bar then
+        for _, button in ipairs(slots) do
+            local entry = queued[button.slot]
+            if entry then
+                queued[button.slot] = nil
+                equip(entry, button.slot)
+            end
+        end
+    end
+    updateBar()
+end)
