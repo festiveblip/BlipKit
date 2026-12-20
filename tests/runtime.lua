@@ -275,7 +275,7 @@ C_Item = {
 C_PlayerInfo = { CanUseItem = function(id) return id ~= 900006 end }
 GetInventoryItemLink = function(_, slot) return worn[slot] and "item:" .. worn[slot] end
 _G.GetInventoryItemID = function(_, slot) return worn[slot] end
-_G.C_AddOns = { GetAddOnMetadata = function() return "1.1.0" end }
+_G.C_AddOns = { GetAddOnMetadata = function() return "1.1.1" end }
 C_Item.RequestLoadItemDataByID = function() end
 UnitClass = function() return "Druid", "DRUID" end
 UnitLevel = function() return 60 end
@@ -895,7 +895,7 @@ SlashCmdList.BLIPKIT("status")
 SlashCmdList.BLIPKIT("debug item:13177")
 _G.print = rawPrint
 local output = table.concat(log, "\n")
-assert(output:find("BlipKit 1.1.0", 1, true) and output:find("FLB: configured", 1, true))
+assert(output:find("BlipKit 1.1.1", 1, true) and output:find("FLB: configured", 1, true))
 assert(output:find("Feral Bear [FLB line 3 (bank)]: score 70.70, gain -1.60 | no badge", 1, true))
 print("Mock runtime: collar and shoulders use one provider; tooltip and diagnostics agree with badges")
 
