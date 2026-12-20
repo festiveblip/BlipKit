@@ -1814,6 +1814,19 @@ local function testKillIndicator()
     second.auras = {}
     event("UNIT_AURA", "target")
     assert(not euiTargetOverlay.shown, "a readable aura removal clears the estimate immediately")
+    second.auras, second.hp, second.max = nil, secret, secret
+    spells[172][2] = "Corrupts the target, causing 10000 Shadow damage over 18 sec."
+    cast(172, second)
+    projection(euiTargetOverlay, 10000, secret, secret, true)
+    local window = euiTargetOverlay.children[2]
+    local lethal = window.children[1]
+    local shortOfLethal = lethal.width * (1 - 10000 / 10001)
+    assert(shortOfLethal >= window.width, "one HP short clips the whole skull, even for large damage projections")
+    second.hp, second.max = 10000, 20000
+    event("UNIT_HEALTH", "target")
+    projection(euiTargetOverlay, 10000, 10000, 20000, true)
+    SlashCmdList.BLIPKIT("disable killindicator")
+    SlashCmdList.BLIPKIT("enable killindicator")
     C_Timer.NewTimer = originalTimer
     for _, key in ipairs(globals) do _G[key] = saved[key] end
     print("Mock runtime: DoT application, ticks, refresh, expiration, lethal and secret projections, nameplate reuse and toggles passed")

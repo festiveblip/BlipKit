@@ -4,6 +4,7 @@ local id, dots = "killindicator", ns.KillIndicatorDots
 local plates, active, overlays = {}, {}, {}
 local queued, tickTimer
 local white = "Interface\\Buttons\\WHITE8X8"
+local skullSize, skullBarWidth = 16, 10000
 
 local function isSecret(value)
     return issecretvalue and issecretvalue(value)
@@ -65,14 +66,14 @@ local function getOverlay(bar)
 
     -- The icon rides the end of a long StatusBar so the client can clip it using secret HP.
     local window = CreateFrame("Frame", nil, root)
-    window:SetSize(16, 16)
+    window:SetSize(skullSize, skullSize)
     window:SetPoint("LEFT", root, "RIGHT", 4, 0)
     window:SetClipsChildren(true)
     local lethal = projection(window, 0, 0, 0, 0)
-    lethal:SetSize(10000, 16)
+    lethal:SetSize(skullBarWidth, skullSize)
     lethal:SetPoint("RIGHT", window, "RIGHT")
     local skull = lethal:CreateTexture(nil, "OVERLAY")
-    skull:SetSize(16, 16)
+    skull:SetSize(skullSize, skullSize)
     skull:SetTexture("Interface\\TargetingFrame\\UI-TargetingFrame-Skull")
     skull:SetPoint("RIGHT", lethal:GetStatusBarTexture(), "RIGHT")
 
@@ -164,6 +165,8 @@ local function draw(w, bar, unit, total)
             w.segment:SetPoint("TOPRIGHT", w.root, "TOPLEFT", high, 0)
         end
     end
+    -- One full HP short must move the whole icon outside the clip, even on high-HP mobs.
+    w.lethal:SetWidth(secretHealth and math.max(skullBarWidth, 2 * skullSize * (total + 1)) or skullBarWidth)
     w.lethal:SetMinMaxValues(0, health)
     w.lethal:SetValue(total)
     w.window:SetShown(secretHealth or total >= health)
