@@ -1607,7 +1607,7 @@ local function testKillIndicator()
         function f:ClearAllPoints() self.point, self.anchor = nil, nil end
         function f:SetAllPoints(anchor) self.anchor = anchor end
         function f:SetSize(width, height) self.width, self.height = width, height end
-        function f:GetWidth() return self.width end
+        function f:GetWidth(ignoreRect) return ignoreRect and self.explicitWidth or self.width end
         function f:GetHeight() return self.height end
         function f:SetWidth(width) self.width = width end
         function f:SetHeight(height) self.height = height end
@@ -1739,6 +1739,15 @@ local function testKillIndicator()
     event("UNIT_HEALTH", "target")
     projection(targetOverlay, 60, secret, secret, true)
     assert(not segment.shown and damage.shown, "secret health uses the StatusBar rather than numeric offsets")
+    target.width, target.explicitWidth = secret, 200
+    event("UNIT_HEALTH", "target")
+    assert(damage.shown and damage.reverse and damage.anchor == current.fill and damage.width == 200,
+        "a secret resolved width uses the explicit width without losing the current-health anchor")
+    target.explicitWidth = nil
+    event("UNIT_HEALTH", "target")
+    assert(not damage.shown and not segment.shown and targetOverlay.children[2].shown,
+        "when neither width is readable, hide the segment rather than color from zero; keep the skull")
+    target.width = 200
     assert(targetOverlay.level == 50 and targetOverlay.strata == "HIGH")
     first.hp, first.max, target.level, target.strata = 80, 100, 4, "MEDIUM"
     local layer = target.GetFrameLevel

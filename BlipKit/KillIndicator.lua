@@ -118,7 +118,11 @@ local function draw(w, bar, unit, total)
     if (not secretHealth and health <= 0) or (not secretMax and maximum <= 0) then return false end
     local orientation, reversed = bar:GetOrientation(), bar:GetReverseFill()
     local vertical = orientation == "VERTICAL"
-    local size = vertical and bar:GetHeight() or bar:GetWidth()
+    local getSize = vertical and bar.GetHeight or bar.GetWidth
+    local size = getSize(bar)
+    local hasRect = not isSecret(size) and type(size) == "number" and size > 0
+    if not hasRect then size = getSize(bar, true) end
+    local hasSize = not isSecret(size) and type(size) == "number" and size > 0
     local current, damage = w.current, w.damage
     current:SetMinMaxValues(0, maximum)
     current:SetValue(health)
@@ -127,10 +131,7 @@ local function draw(w, bar, unit, total)
     damage:ClearAllPoints()
     damage:SetOrientation(orientation)
     local fill = current:GetStatusBarTexture()
-    if isSecret(size) then
-        damage:SetAllPoints(w.clip)
-        damage:SetReverseFill(reversed)
-    else
+    if hasSize then
         if vertical then
             local left, right = reversed and "BOTTOMLEFT" or "TOPLEFT", reversed and "BOTTOMRIGHT" or "TOPRIGHT"
             damage:SetPoint(left, fill, left)
@@ -146,8 +147,8 @@ local function draw(w, bar, unit, total)
     end
     damage:SetMinMaxValues(0, maximum)
     damage:SetValue(total)
-    local readable = not secretHealth and not secretMax and not isSecret(size)
-    damage:SetShown(not readable)
+    local readable = not secretHealth and not secretMax and hasRect
+    damage:SetShown(hasSize and not readable)
     w.segment:SetShown(readable)
     if readable then
         local start = math.max(0, math.min(1, (health - total) / maximum)) * size
