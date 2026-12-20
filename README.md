@@ -8,9 +8,9 @@ In WoWUp, choose **Install from URL** and enter `https://github.com/festiveblip/
 
 ## Modules and commands
 
-All modules are enabled by default. Run `/bk modules` to list them and `/bk enable <module>` or `/bk disable <module>` to change one: `gear` (Gear Upgrades), `tsm` (TSM Markers), or `dungeons` (Dungeon Browser). Choices are saved per character. The browser can still compare against owned gear when gear badges are disabled. Every `/bk` command also works with `/blip`.
+All modules are enabled by default. Run `/bk modules` to list them and `/bk enable <module>` or `/bk disable <module>` to change one: `gear` (Gear Upgrades), `tsm` (TSM Markers), `dungeons` (Dungeon Browser), or `killindicator` (Kill Indicator). Choices are saved per character. The browser can still compare against owned gear when gear badges are disabled. Every `/bk` command also works with `/blip`.
 
-- `/bk toggle` (or just `/bk`) suspends or resumes both kinds of markers and their tooltip lines without changing individual module settings. It does not disable the Dungeon Browser.
+- `/bk toggle` (or just `/bk`) suspends or resumes both kinds of item markers and their tooltip lines without changing individual module settings. It does not disable the Dungeon Browser or Kill Indicator.
 - `/bk refresh` rescores with current weights and the latest accessible bank contents, and refreshes TSM prices. Closing the bank retains the last scanned contents; reopen it after bank changes made on another character.
 - `/bk status` shows the version, marker state, and scoring provider for each spec.
 - `/bk debug <item link>` shows the item's scores and competing owned items, plus TSM group, expiration count, limits, and watch diagnostics, even for non-gear items. Open the bag or bank containing the item first to include the button's binding status.
@@ -38,6 +38,12 @@ Use `/bk dungeons` (or `/bk dg`) and select a dungeon or raid to see upgrades gr
 The browser combines FLB's named dungeon/raid drop sources for known item IDs with confirmed Forever drops from the bundled ForeverDB loot snapshot, including explicitly identified instance trash. It does not assume Classic drop tables or list unconfirmed clues, so an instance with incomplete source data may omit drops.
 
 The selector has separate **Dungeons** and **Raids** sections, each sorted by minimum then maximum level. Dire Maul, Stratholme, Blackrock Spire, and Scarlet Monastery have separate wing entries. Boss and rare drops appear in their wing; instance-wide trash is listed under each wing. Ranges come from ForeverDB's loot and wing data, with missing instance ranges filled from FLB's Forever instance data.
+
+## Kill Indicator
+
+Hostile, attackable units get a gold tick on their nameplate health bar and, when targeted, on the target frame's health bar. The bar gains an orange tint at or below the tick. This works with Blizzard and EllesmereUI health bars.
+
+The default threshold is 20%. Use `/bk killindicator` to check it, `/bk killindicator 35` (any whole percent from 1 to 99) to change it for this character, or `/bk killindicator reset` to restore 20%. The indicator shows a health threshold, not whether a particular ability is available.
 
 ## Scoring
 
