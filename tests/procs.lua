@@ -2,7 +2,8 @@ local ns, events, frames, named = {}, {}, {}, {}
 local now, inCombat, sounds, scans, buffs = 100, false, 0, 0, {}
 local noOp = function() end
 local methods = {
-    ClearAllPoints = noOp, SetSize = noOp, SetHeight = noOp, SetWidth = noOp, SetFont = noOp,
+    ClearAllPoints = noOp, SetHeight = noOp, SetWidth = noOp, SetFont = noOp,
+    SetSize = function(self, width, height) self.width, self.height = width, height end,
     SetWordWrap = noOp, SetJustifyH = noOp, SetBackdrop = noOp, SetBackdropBorderColor = noOp,
     SetClampedToScreen = noOp, SetMovable = noOp, RegisterForDrag = noOp, SetColorTexture = noOp,
     SetAllPoints = noOp, SetVerticalScroll = noOp, SetScrollChild = noOp, SetHitRectInsets = noOp,
@@ -22,6 +23,8 @@ local methods = {
     SetAlpha = function(self, alpha) self.alpha = alpha end,
     SetScale = function(self, scale) self.scale = scale end,
     SetTexture = function(self, texture) self.texture = texture end,
+    SetBlendMode = function(self, mode) self.blend = mode end,
+    SetVertexColor = function(self, ...) self.tint = { ... } end,
     SetPoint = function(self, ...) self.point = { ... } end,
     GetPoint = function(self) return (table.unpack or unpack)(self.point) end,
     EnableMouse = function(self, enabled) self.mouse = enabled end,
@@ -118,8 +121,15 @@ local anchor = assert(named.BlipKitProcAlertsAnchor)
 assert(anchor:IsShown() and not anchor.mouse)
 assert(find("FontString", "14", "NumberFontNormalLarge") and find("FontString", "3", "NumberFontNormal"))
 for _, buff in ipairs(buffs) do assert(find("FontString", buff.name), buff.name) end
+local firstArc = assert(find("FontString", "Localized Clearcasting")).parent
+local secondArc = assert(find("FontString", "nAtUrE's GrAcE")).parent
+assert(firstArc.arc.texture == 450914 and firstArc.arc.blend == "ADD" and firstArc.arc.tint[3] == 1)
+assert(firstArc.timer.point[2] == firstArc.arc and firstArc.point[2] == anchor
+    and secondArc.point[5] == firstArc.point[5] - firstArc.height, "countdown is centered and arcs don't overlap")
+local alpha = firstArc.arc.alpha
 assert(find("FontString", "nAtUrE's GrAcE").parent.timer.text == "", "An untimed buff has no countdown")
 advance(11.2)
+assert(firstArc.arc.alpha ~= alpha, "the arc pulses over time")
 local timer = assert(find("FontString", "2.8", "NumberFontNormalLarge"))
 assert(timer.color[2] == 0.65)
 advance(2)
@@ -273,7 +283,6 @@ C_UnitAuras = {
         if id == 16870 then error("Unqueryable aura") end
         if id == 12536 then return aura(id, "Readable Clearcasting", 8) end
         if id == 98765 then return aura(id, "Readable Custom ID", 6, 3) end
-        return secretTable
     end,
     GetAuraDataBySpellName = function(unit, name, filter)
         assert(unit == "player" and filter == "HELPFUL")
@@ -282,16 +291,20 @@ C_UnitAuras = {
     end,
 }
 event("UNIT_AURA", secret)
-assert(reads == 0, "secret event tokens must not trigger aura reads")
+assert(reads == 1 and find("FontString", "Readable Clearcasting"), "secret unit still refreshes player procs")
 inCombat = true
 event("PLAYER_REGEN_DISABLED")
 event("UNIT_AURA", "player")
-assert(reads == 2 and find("FontString", "Readable Clearcasting") and find("FontString", "Readable Custom ID")
+assert(reads == 3 and find("FontString", "Readable Clearcasting") and find("FontString", "Readable Custom ID")
     and find("FontString", "Predatory Strikes"))
 assert(find("FontString", "3", "NumberFontNormal") and find("FontString", "6", "NumberFontNormalLarge"))
 
-C_UnitAuras.GetPlayerAuraBySpellID = function() return secretTable end
-C_UnitAuras.GetAuraDataBySpellName = function() end
+C_UnitAuras.GetPlayerAuraBySpellID = function(id)
+    if id == 16886 then return secretTable end
+end
+C_UnitAuras.GetAuraDataBySpellName = function(_, name)
+    if name == "Predatory Strikes" then return secret end
+end
 C_UnitAuras.GetAuraDataByIndex = function(_, index)
     if index == 1 then return secretTable end
     if index == 2 then
@@ -303,12 +316,14 @@ C_UnitAuras.GetAuraDataByIndex = function(_, index)
 end
 event("UNIT_AURA", "player")
 local clearcasting = assert(find("FontString", "Clearcasting")).parent
-assert(clearcasting.stack.text == "" and clearcasting.timer.text == "" and clearcasting.icon.texture ~= secret)
+assert(clearcasting.stack.text == "" and clearcasting.timer.text == "" and clearcasting.arc.texture == 450914)
+assert(find("FontString", "Nature's Grace", "GameFontNormalSmall")
+    and find("FontString", "Predator's Swiftness", "GameFontNormalSmall"),
+    "exact ID and name hits can activate a proc without indexing secret AuraData")
 advance(1)
 assert(find("FontString", "Readable Shadow Trance") and not find("FontString", "Readable Custom ID"))
 
 local indexed = aura(12536, "Indexed Clearcasting", 9, 4)
-indexed.icon = "indexedIcon"
 local partial = aura(17941, "Timed Shadow Trance", 3)
 partial.duration = secret
 local fallbackIDReads = 0
@@ -326,7 +341,7 @@ end
 event("UNIT_AURA", "player")
 local indexedCard = assert(find("FontString", "Indexed Clearcasting")).parent
 assert(fallbackIDReads == 0 and indexedCard.timer.text == "9" and indexedCard.stack.text == "4"
-    and indexedCard.icon.texture == "indexedIcon" and find("FontString", "Fallback Custom ID"),
+    and indexedCard.arc.texture == 450914 and find("FontString", "Fallback Custom ID").parent.arc.texture == 450923,
     "fallback only fills procs missing from the index scan")
 local timedCard = assert(find("FontString", "Timed Shadow Trance")).parent
 assert(timedCard.timer.text == "3.0", "a readable expiry still counts down with secret duration")
@@ -338,6 +353,18 @@ assert(not find("FontString", "Timed Shadow Trance") and find("FontString", "Ind
 event("UNIT_AURA", "player")
 assert(not find("FontString", "Timed Shadow Trance"), "rescanning an expired proc does not revive it")
 
+local flagged = aura(secret, secret, 4, secret)
+issecrettable = function(value) return rawequal(value, secretTable) or rawequal(value, flagged) end
+canaccesstable = function(value) return not rawequal(value, secret) and not rawequal(value, secretTable) end
+C_UnitAuras.GetPlayerAuraBySpellID = function(id)
+    if id == 16870 then return flagged end
+end
+C_UnitAuras.GetAuraDataByIndex = function(_, index) if index == 1 then return secretTable end end
+event("UNIT_AURA", "player")
+local partialCard = assert(find("FontString", "Clearcasting", "GameFontNormalSmall")).parent
+assert(partialCard.timer.text == "4.0" and partialCard.stack.text == "",
+    "indexable marked tables retain readable expiry even when their identity and stacks are secret")
+
 C_UnitAuras.GetAuraDataByIndex = function() return nil end
 event("UNIT_AURA", "player")
 assert(not anchor:IsShown(), "empty scan clears restricted and readable cards")
@@ -345,6 +372,6 @@ C_UnitAuras = nil
 UnitBuff = function() return secret end
 event("UNIT_AURA", "player")
 assert(not anchor:IsShown(), "secret legacy name does not produce an alert")
-canaccessvalue, issecretvalue, issecrettable = nil, nil, nil
+canaccessvalue, issecretvalue, issecrettable, canaccesstable = nil, nil, nil, nil
 report("Proc Alerts runtime: restricted aura scans, ID and name fallback, secret fields, and empty results passed")
 print = report

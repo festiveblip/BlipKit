@@ -1933,4 +1933,20 @@ local function testKillIndicator()
 end
 
 testKillIndicator()
+
+do
+    local auraAPI, access = C_UnitAuras, canaccessvalue
+    local secretUnit, scans = {}, 0
+    canaccessvalue = function(value) return not rawequal(value, secretUnit) end
+    C_UnitAuras = { GetAuraDataByIndex = function(unit, index, filter)
+        assert(unit == "player" and index == 1 and filter == "HELPFUL")
+        scans = scans + 1
+    end }
+    event("UNIT_AURA", "target")
+    assert(scans == 0)
+    event("UNIT_AURA", secretUnit)
+    assert(scans == 1, "the TOC-loaded Proc Alerts refreshes on an opaque unit token")
+    C_UnitAuras, canaccessvalue = auraAPI, access
+end
+
 dofile("tests/procs.lua")

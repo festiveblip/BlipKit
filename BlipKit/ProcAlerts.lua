@@ -3,23 +3,26 @@ local ProcAlerts = {}
 ns.ProcAlerts = ProcAlerts
 local canAccess = ns.CanAccess
 
+local blueArc = { 450914, 0.45, 0.85, 1 }
+local defaultArc = { 450923, 0.68, 0.82, 1 }
 local presets = {
     { key = "clearcasting", name = "Clearcasting", ids = { 16870, 12536, 16246 },
-        icon = "Interface\\Icons\\Spell_Shadow_ManaBurn", emphasized = true },
+        arc = blueArc, emphasized = true },
     { key = "naturesGrace", name = "Nature's Grace", ids = { 16886 },
-        icon = "Interface\\Icons\\Spell_Nature_NaturesBlessing" },
-    { key = "predatorsSwiftness", name = "Predator's Swiftness", alias = "Predatory Strikes" },
+        arc = { 450929, 0.75, 1, 0.58 } },
+    { key = "predatorsSwiftness", name = "Predator's Swiftness", alias = "Predatory Strikes",
+        arc = { 898423, 0.62, 1, 0.79 } },
     { key = "shadowTrance", name = "Shadow Trance", ids = { 17941 },
-        icon = "Interface\\Icons\\Spell_Shadow_Twilight" },
+        arc = { 449492, 0.87, 0.64, 1 } },
     { key = "quickShots", name = "Quick Shots", ids = { 6150 },
-        icon = "Interface\\Icons\\Ability_Warrior_InnerRage" },
+        arc = { 449493, 1, 0.74, 0.48 } },
 }
 local defaults = {
     scale = 1, alpha = 1, showCountdown = true, showLabel = true,
     playSound = false, combatOnly = false, locked = true,
 }
 local border = { edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border", edgeSize = 14 }
-local unknownIcon = "Interface\\Icons\\INV_Misc_QuestionMark"
+local arcWidth, arcHeight = 224, 100
 local settings, anchor, placeholder
 local active, cards = {}, {}
 local inCombat, preview, tick
@@ -90,11 +93,11 @@ local function readAura(index)
         return pcall(C_UnitAuras.GetAuraDataByIndex, "player", index, "HELPFUL")
     end
     if UnitBuff then
-        local ok, name, icon, applications, _, duration, expirationTime, _, _, _, spellId =
+        local ok, name, _, applications, _, duration, expirationTime, _, _, _, spellId =
             pcall(UnitBuff, "player", index)
         if not ok or not canAccess(name) then return false end
         if name then
-            return true, { name = name, icon = icon, applications = applications, duration = duration,
+            return true, { name = name, applications = applications, duration = duration,
                 expirationTime = expirationTime, spellId = spellId }
         end
     end
@@ -109,15 +112,23 @@ end
 local function normalizeAura(aura)
     local spellId, secretId = auraField(aura.spellId, "number")
     local name, secretName = auraField(aura.name, "string")
-    local icon, secretIcon = auraField(aura.icon, "number")
-    if not icon and not secretIcon then icon = auraField(aura.icon, "string") end
     local duration, secretDuration = auraField(aura.duration, "number")
     local expires, secretExpires = auraField(aura.expirationTime, "number")
     local applications, secretStacks = auraField(aura.applications, "number")
     return {
-        spellId = spellId, name = name, icon = icon, applications = applications,
+        spellId = spellId, name = name, applications = applications,
         expires = (not duration or duration > 0) and expires and expires > 0 and expires or nil,
-    }, secretId or secretName or secretIcon or secretDuration or secretExpires or secretStacks
+    }, secretId or secretName or secretDuration or secretExpires or secretStacks
+end
+
+local function readAuraFields(aura)
+    if canaccesstable then
+        if not canaccesstable(aura) then return end
+    elseif not canAccess(aura) then
+        return
+    end
+    local ok, fields, restricted = pcall(normalizeAura, aura)
+    if ok then return fields, restricted end
 end
 
 local function queryProc(proc)
@@ -126,7 +137,11 @@ local function queryProc(proc)
     local function query(get, ...)
         if not get then return end
         local ok, aura = pcall(get, ...)
-        if ok and canAccess(aura) and type(aura) == "table" then return normalizeAura(aura) end
+        if ok and type(aura) == "table" then
+            local fields = readAuraFields(aura) or {}
+            fields.name = fields.name or proc.name
+            return fields
+        end
     end
     if proc.id then return query(api.GetPlayerAuraBySpellID, proc.id) end
     for _, id in ipairs(proc.ids or {}) do
@@ -182,23 +197,20 @@ end
 local function cardAt(index)
     if cards[index] then return cards[index] end
     local card = CreateFrame("Frame", nil, anchor)
-    card:SetSize(112, 78)
-    card:SetPoint("TOPLEFT", (index - 1) * 112, 0)
-    card.icon = card:CreateTexture(nil, "ARTWORK")
-    card.icon:SetPoint("TOP", 0, -4)
-    card.icon:SetSize(52, 52)
-    card.glow = CreateFrame("Frame", nil, card, "BackdropTemplate")
-    card.glow:SetPoint("TOPLEFT", card.icon, -5, 5)
-    card.glow:SetPoint("BOTTOMRIGHT", card.icon, 5, -5)
-    card.glow:SetBackdrop(border)
-    card.timer = label(card.glow, "NumberFontNormalLarge")
-    card.timer:SetFont(_G.STANDARD_TEXT_FONT, 23, "OUTLINE")
-    card.timer:SetPoint("CENTER")
-    card.stack = label(card.glow, "NumberFontNormal")
-    card.stack:SetPoint("BOTTOMRIGHT", -6, 5)
+    card:SetSize(arcWidth, arcHeight)
+    card:SetPoint("TOP", anchor, "TOP", 0, -(index - 1) * arcHeight)
+    card.arc = card:CreateTexture(nil, "ARTWORK")
+    card.arc:SetPoint("TOPLEFT")
+    card.arc:SetPoint("BOTTOMRIGHT", 0, 18)
+    card.arc:SetBlendMode("ADD")
+    card.timer = label(card, "NumberFontNormalLarge")
+    card.timer:SetFont(_G.STANDARD_TEXT_FONT, 30, "OUTLINE")
+    card.timer:SetPoint("CENTER", card.arc)
+    card.stack = label(card, "NumberFontNormal")
+    card.stack:SetPoint("LEFT", card.timer, "RIGHT", 8, 0)
     card.name = label(card, "GameFontNormalSmall")
-    card.name:SetPoint("TOPLEFT", 2, -59)
-    card.name:SetPoint("TOPRIGHT", -2, -59)
+    card.name:SetPoint("BOTTOMLEFT", 2, 2)
+    card.name:SetPoint("BOTTOMRIGHT", -2, 2)
     card.name:SetWordWrap(false)
     cards[index] = card
     return card
@@ -214,9 +226,13 @@ local function paint(card, proc, aura, now)
     card.timer:SetTextColor(1, red and 0.25 or urgent and 0.65 or 1, urgent and 0.18 or 1)
     card.stack:SetText((aura.applications or 0) > 1 and tostring(aura.applications) or "")
     card.name:SetText(settings.showLabel and (aura.name or proc.name) or "")
-    card.icon:SetTexture(aura.icon or proc.icon or unknownIcon)
-    local pulse = 0.7 + 0.3 * math.sin(now * (proc.emphasized and 8 or 5))
-    card.glow:SetBackdropBorderColor(proc.emphasized and 1 or 0.5, proc.emphasized and 0.8 or 0.75, 0.35, pulse)
+    local arc = proc.arc or defaultArc
+    if card.style ~= arc then
+        card.style = arc
+        card.arc:SetTexture(arc[1])
+        card.arc:SetVertexColor(arc[2], arc[3], arc[4])
+    end
+    card.arc:SetAlpha(0.78 + 0.22 * math.sin(now * (proc.emphasized and 6 or 4)))
     card:Show()
 end
 
@@ -257,7 +273,7 @@ local function render(now)
         anchor:Hide()
     else
         placeholder:SetShown(count == 0)
-        anchor:SetSize(count > 0 and count * 112 or 186, count > 0 and 78 or 30)
+        anchor:SetSize(count > 0 and arcWidth or 186, count > 0 and count * arcHeight or 30)
         anchor:Show()
     end
 end
@@ -271,14 +287,14 @@ local function refresh(sound)
         if not ok then
             restricted = true
             break
-        elseif not canAccess(raw) then
-            restricted = true
-        elseif type(raw) ~= "table" then
+        elseif type(raw) == "nil" then
+            restricted = restricted or not canAccess(raw)
             break
         else
-            local aura, hasSecrets = normalizeAura(raw)
-            restricted = restricted or hasSecrets
-            if not aura.expires or aura.expires > now then
+            local aura, hasSecrets
+            if type(raw) == "table" then aura, hasSecrets = readAuraFields(raw) end
+            restricted = restricted or not aura or hasSecrets or (not aura.spellId and not aura.name)
+            if aura and (not aura.expires or aura.expires > now) then
                 for _, proc in ipairs(watched) do
                     if settings.procs[proc.key].enabled and not current[proc.key]
                         and ProcAlerts.Matches(proc, aura.spellId, aura.name) then
@@ -322,7 +338,7 @@ tick = function(self, elapsed)
 end
 
 ns.OnEvent("UNIT_AURA", function(_, unit)
-    if canAccess(unit) and unit == "player" then refresh(true) end
+    if not canAccess(unit) or unit == "player" then refresh(true) end
 end)
 ns.OnEvent("PLAYER_ENTERING_WORLD", function()
     inCombat = UnitAffectingCombat("player")
@@ -342,7 +358,7 @@ local views = {}
 local help = "procs [test|lock|unlock|reset|add <name/id>|remove <name/id>]"
 
 local function previewAlert()
-    preview = { expires = GetTime() + 6, icon = presets[1].icon, name = presets[1].name }
+    preview = { expires = GetTime() + 6, name = presets[1].name }
     render(GetTime())
 end
 

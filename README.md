@@ -10,6 +10,8 @@ In WoWUp, choose **Install from URL** and enter `https://github.com/festiveblip/
 
 Open **BlipKit Settings** with `/bk` or `/blip`, by left-clicking the **BK** minimap button, or from **Options → AddOns → BlipKit**. If you use a minimap button collector such as EllesmereUI's, look for **BK** in its button group. From settings you can enable modules, change their options, open the Dungeon Browser, and use tools like marker refresh and item diagnostics. Drag the button around the map to reposition it when it's not in a collector; hide or reset it from **General**.
 
+**New in 1.3.1:** Proc Alerts displays glowing spell-activation arcs instead of buff icons. Confirmed procs still glow when combat restrictions hide their details; countdowns appear when the expiration time is readable.
+
 **New in 1.3.0:** Combat Text shows likely misses, resists, and immunities and estimates how many visible enemies each Hurricane tick hits.
 
 **New in 1.2.2:** BlipKit handles restricted combat data and protected UI operations more safely during boss fights. Proc Alerts keeps readable buff details and countdowns even when the full aura scan is restricted.
@@ -80,7 +82,7 @@ Use `/bk dialogkey` to see your settings, `/bk dialogkey key F8` to change the p
 
 ## Proc Alerts
 
-`/bk procs` (or `/bk proc`) opens the per-character settings. Alerts show icons and remaining time for active player buffs, emphasizing Clearcasting by default. The other presets are Nature's Grace, Predator's Swiftness (also matches Predatory Strikes), Shadow Trance, and Quick Shots. You can change size, opacity, labels, combat-only display, and which procs show a timer or play a sound. Sound requires both **Play Sound** and the proc's **Sound** checkbox; an active buff refresh does not replay it.
+`/bk procs` (or `/bk proc`) opens the per-character settings. Alerts show pulsing aura arcs and available remaining time for active player buffs, emphasizing Clearcasting by default. The other presets are Nature's Grace, Predator's Swiftness (also matches Predatory Strikes), Shadow Trance, and Quick Shots. You can change size, opacity, labels, combat-only display, and which procs show a timer or play a sound. Sound requires both **Play Sound** and the proc's **Sound** checkbox; an active buff refresh does not replay it.
 
 - `/bk procs test` previews Clearcasting for six seconds.
 - `/bk procs unlock` lets you drag the alert anchor; `/bk procs lock` makes it click-through again.
