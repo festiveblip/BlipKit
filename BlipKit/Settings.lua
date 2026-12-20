@@ -129,7 +129,7 @@ local function selectPage(id)
 end
 
 local function addPage(parent, id, title, summary, index)
-    local control = place(button(parent, title, 164, function() selectPage(id) end), parent, 18, 86 + index * 36)
+    local control = place(button(parent, title, 164, function() selectPage(id) end), parent, 18, 86 + index * 34)
     control.text:ClearAllPoints()
     control.text:SetPoint("LEFT", 12, 0)
     control.active = fill(control, "ARTWORK", unpack(accent))
@@ -205,6 +205,7 @@ local summaries = {
     tsm = "Mark disenchant, vendor, and expiration signals from TradeSkillMaster.",
     dungeons = "Browse dungeon and raid drops and compare them with your own gear.",
     dialogkey = "Use a primary key and number keys to respond to dialog choices.",
+    guidetarget = "Use one key for Polestar, RestedXP, and normal enemy targeting.",
     procs = "Watch player buffs and customize how their alerts appear.",
     combattext = "See likely misses, resists, and immunities, plus estimated Hurricane hits.",
     killindicator = "Show remaining DoT damage and estimate Ferocious Bite damage.",
@@ -228,6 +229,9 @@ local function addControls(id, page, settings, controls)
         place(button(controls, "Apply", 70, apply), controls, 245, 20)
         checkbox(controls, "Use number keys 1–9 for dialog choices", 0, 66,
             function() return settings.numberKeys end, run("dialogkey numberkeys"))
+    elseif id == "guidetarget" then
+        paragraph(controls, "Bind Guide Target under Key Bindings → AddOns → BlipKit. You can use Tab.", 0)
+        paragraph(controls, "Uses the Polestar target button for steps with targets, then the RXPTargeting macro if available. In combat or when disabled, it targets the nearest enemy.", 37)
     elseif id == "procs" then
         local popout = place(button(page, "Pop out", 86, function()
             window:Hide()

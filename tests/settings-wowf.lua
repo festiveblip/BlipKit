@@ -90,7 +90,7 @@ for _, module in ipairs({
     { "tsm", "TSM Markers" }, { "gear", "Gear Upgrades" }, { "dungeons", "Dungeon Browser" },
     { "dialogkey", "DialogKey" }, { "procs", "Proc Alerts" }, { "killindicator", "Kill Indicator" },
     { "trinkets", "Trinket Menu" }, { "fishing", "Fishing" },
-    { "combattext", "Combat Text" },
+    { "combattext", "Combat Text" }, { "guidetarget", "Guide Target" },
 }) do
     control(window, module[2]):Click()
     local toggle = control(window, "Enable " .. module[2])
