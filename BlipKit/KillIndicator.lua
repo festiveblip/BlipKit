@@ -1,6 +1,7 @@
 -- StatusBar projection adapted from DoesItDie by Joe Greive (MIT; see DoesItDie-LICENSE.txt).
 local _, ns = ...
-local id, dots = "killindicator", ns.KillIndicatorDots
+local id, dots, bite = "killindicator", ns.KillIndicatorDots, ns.KillIndicatorBite
+local settings
 local plates, active, overlays, deferredHides = {}, {}, {}, {}
 local queued, tickTimer
 local white = "Interface\\Buttons\\WHITE8X8"
@@ -68,6 +69,7 @@ local function detach(unit)
     else
         pcall(root.Hide, root)
     end
+    if overlay.biteHost and overlay.biteHost ~= root then overlay.biteHost:Hide() end
 end
 
 local function projection(parent, r, g, b, a)
@@ -75,6 +77,30 @@ local function projection(parent, r, g, b, a)
     bar:SetStatusBarTexture(white)
     bar:SetStatusBarColor(r, g, b, a)
     return bar
+end
+
+local function lethalWindow(root, anchor, relative, x)
+    local window = CreateFrame("Frame", nil, root)
+    window:SetSize(skullSize, skullSize)
+    window:SetPoint("LEFT", anchor, relative, x, 0)
+    window:SetClipsChildren(true)
+    local lethal = projection(window, 0, 0, 0, 0)
+    lethal:SetSize(skullBarWidth, skullSize)
+    lethal:SetPoint("RIGHT", window, "RIGHT")
+    local skull = lethal:CreateTexture(nil, "OVERLAY")
+    skull:SetSize(skullSize, skullSize)
+    skull:SetTexture("Interface\\TargetingFrame\\UI-TargetingFrame-Skull")
+    skull:SetPoint("RIGHT", lethal:GetStatusBarTexture(), "RIGHT")
+    return window, lethal
+end
+
+local function drawLethal(window, lethal, health, total)
+    local secretHealth = isSecret(health)
+    -- One full HP short must move the whole icon outside the clip, even on high-HP mobs.
+    lethal:SetWidth(secretHealth and math.max(skullBarWidth, 2 * skullSize * (total + 1)) or skullBarWidth)
+    lethal:SetMinMaxValues(0, health)
+    lethal:SetValue(total)
+    window:SetShown(secretHealth or total >= health)
 end
 
 local schedule
@@ -93,17 +119,7 @@ local function getOverlay(bar)
     segment:SetColorTexture(1, 0.44, 0.15, 0.8)
 
     -- The icon rides the end of a long StatusBar so the client can clip it using secret HP.
-    local window = CreateFrame("Frame", nil, root)
-    window:SetSize(skullSize, skullSize)
-    window:SetPoint("LEFT", root, "RIGHT", 4, 0)
-    window:SetClipsChildren(true)
-    local lethal = projection(window, 0, 0, 0, 0)
-    lethal:SetSize(skullBarWidth, skullSize)
-    lethal:SetPoint("RIGHT", window, "RIGHT")
-    local skull = lethal:CreateTexture(nil, "OVERLAY")
-    skull:SetSize(skullSize, skullSize)
-    skull:SetTexture("Interface\\TargetingFrame\\UI-TargetingFrame-Skull")
-    skull:SetPoint("RIGHT", lethal:GetStatusBarTexture(), "RIGHT")
+    local window, lethal = lethalWindow(root, root, "RIGHT", 4)
 
     local overlay = {
         root = root, clip = clip, current = current, damage = damage, segment = segment, window = window, lethal = lethal,
@@ -139,6 +155,14 @@ local function setLayer(w, bar)
     w.damage:SetFrameLevel(minimum + 3)
     w.window:SetFrameLevel(minimum + 4)
     w.lethal:SetFrameLevel(minimum + 5)
+    if w.biteWindow then
+        if w.biteHost ~= w.root then
+            w.biteHost:SetFrameStrata(strata)
+            w.biteHost:SetFrameLevel(minimum + 4)
+        end
+        w.biteWindow:SetFrameLevel(minimum + 5)
+        w.biteLethal:SetFrameLevel(minimum + 6)
+    end
 end
 
 local function draw(w, bar, unit, total)
@@ -195,18 +219,48 @@ local function draw(w, bar, unit, total)
             w.segment:SetPoint("TOPRIGHT", w.root, "TOPLEFT", high, 0)
         end
     end
-    -- One full HP short must move the whole icon outside the clip, even on high-HP mobs.
-    w.lethal:SetWidth(secretHealth and math.max(skullBarWidth, 2 * skullSize * (total + 1)) or skullBarWidth)
-    w.lethal:SetMinMaxValues(0, health)
-    w.lethal:SetValue(total)
-    w.window:SetShown(secretHealth or total >= health)
-    w.root:Show()
+    drawLethal(w.window, w.lethal, health, total)
     return true
 end
 
-local function refresh(unit, now)
+local function drawBite(w, bar, unit, amount, lowEnergy)
+    if amount == nil then
+        if w.biteHost and w.biteHost ~= w.root then
+            w.biteHost:Hide()
+        elseif w.biteLabel then
+            w.biteLabel:Hide()
+            w.biteWindow:Hide()
+        end
+        return
+    end
+    if not w.biteLabel then
+        local host = w.root
+        local parent = read(bar.GetParent, bar)
+        if parent and read(parent.DoesClipChildren, parent) then
+            host = CreateFrame("Frame", nil, parent:GetParent())
+            host:Hide()
+            host:SetAllPoints(bar)
+        end
+        local label = host:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+        label:SetPoint("BOTTOM", host, "TOP", 0, 16)
+        w.biteHost = host
+        w.biteLabel = label
+        w.biteWindow, w.biteLethal = lethalWindow(host, label, "RIGHT", 3)
+    end
+    w.biteLabel:SetFormattedText("Bite: %d", amount)
+    w.biteLabel:Show()
+    local health = UnitHealth(unit)
+    if amount > 0 and not lowEnergy and (isSecret(health) or type(health) == "number" and health > 0) then
+        drawLethal(w.biteWindow, w.biteLethal, health, amount)
+    else
+        w.biteWindow:Hide()
+    end
+    if w.biteHost ~= w.root then w.biteHost:Show() end
+end
+
+local function refresh(unit, now, amount, lowEnergy)
     local total = dots.total(unit, now)
-    if total <= 0 then detach(unit); return end
+    if total <= 0 and amount == nil then detach(unit); return end
     local attackable, enemy, dead = UnitCanAttack("player", unit), UnitIsEnemy("player", unit), UnitIsDeadOrGhost(unit)
     if isSecret(attackable) or not attackable or isSecret(enemy) or not enemy or (not isSecret(dead) and dead) then
         detach(unit)
@@ -230,20 +284,37 @@ local function refresh(unit, now)
         if w.unit then detach(w.unit) end
         active[unit], w.unit = w, unit
     end
+    local hasDot = total > 0 and draw(w, bar, unit, total)
+    if not hasDot then
+        w.clip:Hide()
+        w.segment:Hide()
+        w.window:Hide()
+    else
+        w.clip:Show()
+    end
+    if not hasDot and amount == nil then detach(unit); return end
+    drawBite(w, bar, unit, amount, lowEnergy)
     setLayer(w, bar)
-    if not draw(w, bar, unit, total) then detach(unit) end
+    w.root:Show()
 end
 
-local function refreshSafely(unit, now)
-    if not pcall(refresh, unit, now) then detach(unit) end
+local function refreshSafely(unit, now, amount, lowEnergy)
+    if not pcall(refresh, unit, now, amount, lowEnergy) then detach(unit) end
 end
 
 local function refreshAll()
     if not ns.IsEnabled(id) then return end
     local now = GetTime()
     local nextAt = dots.nextUpdate(now)
-    refreshSafely("target", now)
-    for unit in pairs(plates) do refreshSafely(unit, now) end
+    local amount, lowEnergy
+    if settings.bite then amount, lowEnergy = bite.estimate() end
+    local targetPlate = amount and C_NamePlate and read(C_NamePlate.GetNamePlateForUnit, "target")
+    refreshSafely("target", now, amount, lowEnergy)
+    for unit in pairs(plates) do
+        local matches = amount ~= nil and (targetPlate
+            and read(C_NamePlate.GetNamePlateForUnit, unit) == targetPlate or not targetPlate and read(UnitIsUnit, unit, "target"))
+        refreshSafely(unit, now, matches and amount or nil, lowEnergy)
+    end
     if tickTimer then tickTimer:Cancel(); tickTimer = nil end
     if nextAt then
         tickTimer = C_Timer.NewTimer(math.max(0.01, nextAt - now), function()
@@ -271,18 +342,28 @@ end
 
 ns.RegisterModule(id, {
     name = "Kill Indicator",
-    init = function(data) data.threshold = nil end,
+    init = function(data)
+        settings = data
+        data.threshold = nil
+        if data.bite == nil then data.bite = true end
+    end,
     setEnabled = function(enabled)
         if enabled then
             sync("target")
             for unit in pairs(plates) do sync(unit) end
         else
             dots.reset()
+            bite.resetPoints()
             if tickTimer then tickTimer:Cancel(); tickTimer = nil end
             for unit in pairs(active) do detach(unit) end
         end
     end,
 })
+
+function ns.KillIndicatorBite.setEnabled(enabled)
+    settings.bite = enabled
+    schedule()
+end
 
 ns.OnEvent("NAME_PLATE_UNIT_ADDED", function(_, unit)
     if not isUnit(unit) then return end
@@ -299,14 +380,28 @@ ns.OnEvent("NAME_PLATE_UNIT_REMOVED", function(_, unit)
 end)
 ns.OnEvent("PLAYER_ENTERING_WORLD", function()
     dots.reset()
+    bite.resetPoints()
+    bite.updateRank()
     sync("target")
     for unit in pairs(plates) do sync(unit) end
 end)
 ns.OnEvent("PLAYER_TARGET_CHANGED", function()
     detach("target")
     dots.remove("target")
+    bite.resetPoints()
     sync("target")
 end)
+for _, event in ipairs({ "SPELLS_CHANGED", "SPELL_DATA_LOAD_RESULT", "PLAYER_REGEN_ENABLED" }) do
+    ns.OnEvent(event, function()
+        bite.updateRank()
+        schedule()
+    end)
+end
+for _, event in ipairs({ "UNIT_POWER_UPDATE", "UNIT_POWER_FREQUENT" }) do
+    ns.OnEvent(event, function(_, unit)
+        if isUnit(unit) and unit == "player" then schedule() end
+    end)
+end
 ns.OnEvent("PLAYER_REGEN_ENABLED", function()
     for root in pairs(deferredHides) do
         if not locked(root) then

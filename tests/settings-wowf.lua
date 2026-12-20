@@ -151,6 +151,12 @@ assert(modules.dialogkey.key == "F8")
 
 control(window, "Kill Indicator"):Click()
 assert(control(window, "Enable Kill Indicator"):GetChecked())
+local showBite = control(window, "Show Ferocious Bite damage")
+assert(showBite:GetChecked())
+showBite:Click()
+assert(not modules.killindicator.bite and modules.killindicator.enabled)
+showBite:Click()
+assert(modules.killindicator.bite)
 assert(not find(window, function(frame) return frame:GetObjectType() == "Slider" end), "Kill Indicator no longer has a threshold slider")
 
 control(window, "Proc Alerts"):Click()

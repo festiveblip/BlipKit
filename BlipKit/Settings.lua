@@ -207,7 +207,7 @@ local summaries = {
     dialogkey = "Use a primary key and number keys to respond to dialog choices.",
     procs = "Watch player buffs and customize how their alerts appear.",
     combattext = "See likely misses, resists, and immunities, plus estimated Hurricane hits.",
-    killindicator = "Show remaining damage from your DoTs on nameplates and the target frame.",
+    killindicator = "Show remaining DoT damage and estimate Ferocious Bite damage.",
     trinkets = "Use or swap equipped trinkets from a movable two-slot bar.",
     fishing = "Swap fishing gear and use one action key to cast and catch.",
 }
@@ -245,6 +245,9 @@ local function addControls(id, page, settings, controls)
             toggle = checkButton,
             input = editBox,
         })
+    elseif id == "killindicator" then
+        checkbox(controls, "Show Ferocious Bite damage", 0, 0, function() return settings.bite end,
+            ns.KillIndicatorBite.setEnabled)
     elseif id == "combattext" then
         checkbox(controls, "Lock the Combat Text anchor", 0, 0, function() return settings.locked end,
             function(checked) ns.RunCommand(checked and "combattext lock" or "combattext unlock") end)

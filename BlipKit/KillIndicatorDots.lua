@@ -202,6 +202,7 @@ function Dots.cast(castGUID, id)
     local unit = cast and cast.unit or "target"
     local stillOnUnit = unit and unitKey(unit) == key
     if not cast and not read(UnitCanAttack, "player", unit) then return end
+    if key == unitKey("target") then ns.KillIndicatorBite.cast(id) end
     local now = GetTime()
     local dot = makeDot(id, cast and cast.points, now)
     if not dot or dot.spell.auraOnly then return end

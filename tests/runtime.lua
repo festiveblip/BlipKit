@@ -1751,7 +1751,8 @@ local function testKillIndicator()
     local globals = { "CreateFrame", "GetTime", "issecretvalue", "UnitCanAttack", "UnitIsEnemy", "UnitHealth",
         "UnitHealthMax", "UnitIsDeadOrGhost", "UnitGUID", "UnitName", "UnitPower", "C_Spell", "C_UnitAuras",
         "C_NamePlate", "EllesmereNameplates_NS", "TargetFrame", "EllesmereUIUnitFrames_Target", "GetModifiedClick",
-        "InCombatLockdown", "canaccessvalue", "issecrettable" }
+        "InCombatLockdown", "canaccessvalue", "issecrettable", "UnitClass", "C_SpellBook", "IsPlayerSpell",
+        "IsSpellKnown", "GetComboPoints" }
     local saved = {}
     for _, key in ipairs(globals) do saved[key] = _G[key] end
     local combat
@@ -1761,6 +1762,7 @@ local function testKillIndicator()
         local f = { children = {}, level = 4, strata = "MEDIUM", width = 100, height = 20, shown = true }
         if parent then table.insert(parent.children, f) end
         function f:GetChildren() return (unpack or table.unpack)(self.children) end
+        function f:GetParent() return parent end
         function f:SetPoint(point, anchor, _, x, y)
             self.point, self.anchor = point, anchor
             self.offsets = self.offsets or {}
@@ -1789,6 +1791,7 @@ local function testKillIndicator()
         function f:SetMinMaxValues(_, maximum) self.maximum = maximum end
         function f:SetValue(value) self.value = value end
         function f:SetClipsChildren(clips) self.clips = clips end
+        function f:DoesClipChildren() return self.clips == true end
         function f:IsProtected() return self.protected end
         function f:SetAlpha(alpha) self.alpha = alpha end
         function f:SetShown(shown)
@@ -1801,6 +1804,11 @@ local function testKillIndicator()
         f.IsVisible = f.IsShown
         function f:IsForbidden() return self.forbidden end
         function f:CreateTexture() self.texture = frame(); return self.texture end
+        function f:CreateFontString()
+            self.biteLabel = frame()
+            function self.biteLabel:SetFormattedText(fmt, ...) self.text = string.format(fmt, ...) end
+            return self.biteLabel
+        end
         function f:HookScript(name, callback) self[name] = callback end
         return f
     end
@@ -1986,7 +1994,9 @@ local function testKillIndicator()
     projection(plateOverlay, 90, 75, 200, true)
     assert(#stock.children == 2 and plateOverlay.level == 11 and plateOverlay.strata == "HIGH")
     local euiPlate, euiTarget = frame(plate), frame()
-    euiPlate.nameplate, euiPlate.health, euiTarget.Health = plate, frame(euiPlate), frame(euiTarget)
+    local euiClip = frame(euiTarget)
+    euiClip:SetClipsChildren(true)
+    euiPlate.nameplate, euiPlate.health, euiTarget.Health = plate, frame(euiPlate), frame(euiClip)
     euiTarget.Health.orientation, euiTarget.Health.reverse = "VERTICAL", true
     EllesmereNameplates_NS, EllesmereUIUnitFrames_Target = {}, euiTarget
     combat, euiTarget.Health.protected = true, true
@@ -2056,6 +2066,90 @@ local function testKillIndicator()
     projection(euiTargetOverlay, 10000, 10000, 20000, true)
     SlashCmdList.BLIPKIT("disable killindicator")
     SlashCmdList.BLIPKIT("enable killindicator")
+    EllesmereNameplates_NS, EllesmereUIUnitFrames_Target = nil, nil
+    euiPlate:Hide()
+    plate.forbidden = false
+    second.auras, second.hp = {}, 500
+    local biteId = 199999
+    local tooltip = "Finishing move that causes damage per combo point and converts each extra point of energy into %s additional damage. Damage is increased by your Attack Power.\n"
+    spells[biteId] = { "Ferocious Bite", tooltip:format("3.1") ..
+        "1 point : 215-279 damage\n2 points: 375-439 damage\n3 points: 535-599 damage\n4 points: 695-759 damage\n5 points: 855-919 damage" }
+    spells[22568] = { "Ferocious Bite", tooltip:format("2.0") ..
+        "1 point : 122-162 damage\n2 points: 214-254 damage\n3 points: 306-346 damage\n4 points: 398-438 damage\n5 points: 490-530 damage" }
+    local known, class = true, "DRUID"
+    UnitClass = function() return class, class end
+    IsPlayerSpell = function(id) return known and id == 22568 end
+    GetComboPoints, IsSpellKnown = nil, nil
+    C_SpellBook = {
+        GetNumSpellBookSkillLines = function() return 1 end,
+        GetSpellBookSkillLineInfo = function() return { itemIndexOffset = 0, numSpellBookItems = 1 } end,
+        GetSpellBookItemInfo = function()
+            if known then return { name = "Ferocious Bite", spellID = biteId } end
+        end,
+    }
+    C_Spell.GetSpellPowerCost = function() return { { type = 3, cost = 25 } } end
+    local combo, energy = 2, 75
+    UnitPower = function(_, power) return power == 4 and combo or energy end
+    local unrelated = frame()
+    plates.nameplate3 = { UnitFrame = { healthBar = unrelated }, IsForbidden = function() return false end }
+    units.nameplate3 = first
+    event("NAME_PLATE_UNIT_ADDED", "nameplate3")
+    event("SPELLS_CHANGED")
+    assert(ns.KillIndicatorBite.estimate() == 530, "select the strongest known rank, including renumbered spellbook entries")
+    local function checkBite(root, damage, lethal, windowIndex)
+        assert(root.shown and root.biteLabel.shown and root.biteLabel.text == "Bite: " .. damage,
+            "expected Bite: " .. damage .. ", got " .. tostring(root.biteLabel and root.biteLabel.text)
+                .. ", root shown: " .. tostring(root.shown))
+        local window = root.children[windowIndex or 3]
+        assert(window.shown == lethal and window.clips)
+    end
+    assert(settings.bite and #unrelated.children == 0)
+    checkBite(targetOverlay, 530, true)
+    checkBite(plateOverlay, 530, true)
+    assert(not targetOverlay.children[1].shown, "Bite can show without a DoT")
+    energy = 25
+    event("UNIT_POWER_FREQUENT", "player", "ENERGY")
+    checkBite(targetOverlay, 375, false)
+    combo, energy = secret, secret
+    spells[5221] = { "Shred", "Awards 1 combo point." }
+    cast(5221, second)
+    checkBite(targetOverlay, 535, true)
+    cast(biteId, second)
+    checkBite(targetOverlay, 0, false)
+    combo, energy, second.hp = 5, 25, secret
+    EllesmereNameplates_NS, EllesmereUIUnitFrames_Target = {}, euiTarget
+    euiPlate:Show()
+    event("UNIT_POWER_UPDATE", "player", "COMBO_POINTS")
+    local euiBite = euiTarget.children[2]
+    assert(euiBite:GetParent() == euiTarget and euiBite.anchor == euiTarget.Health)
+    checkBite(euiBite, 855, true, 1)
+    checkBite(euiPlateOverlay, 855, true)
+    local biteWindow = euiPlateOverlay.children[3]
+    local biteLethal = biteWindow.children[1]
+    assert(biteLethal.maximum == secret and biteLethal.value == 855)
+    assert(biteLethal.width * (1 - 855 / 856) >= biteWindow.width)
+    ns.KillIndicatorBite.setEnabled(false)
+    flushRefresh()
+    assert(not euiBite.shown and not euiTargetOverlay.shown and not euiPlateOverlay.shown)
+    ns.KillIndicatorBite.setEnabled(true)
+    flushRefresh()
+    checkBite(euiBite, 855, true, 1)
+    class = "HUNTER"
+    event("SPELLS_CHANGED")
+    assert(not euiTargetOverlay.shown and not euiPlateOverlay.shown)
+    class, known = "DRUID", false
+    event("SPELLS_CHANGED")
+    assert(not euiTargetOverlay.shown and not euiPlateOverlay.shown)
+    known = true
+    event("SPELLS_CHANGED")
+    checkBite(euiBite, 855, true, 1)
+    SlashCmdList.BLIPKIT("disable killindicator")
+    assert(not euiTargetOverlay.shown and not euiPlateOverlay.shown)
+    SlashCmdList.BLIPKIT("enable killindicator")
+    units.target, plates.target = nil, nil
+    event("PLAYER_TARGET_CHANGED")
+    assert(not euiTargetOverlay.shown and not euiPlateOverlay.shown)
+    print("Mock runtime: Bite rank, combo points, energy, lethal clipping, target bars, nameplates and toggles passed")
     C_Timer.NewTimer = originalTimer
     for _, key in ipairs(globals) do _G[key] = saved[key] end
     print("Mock runtime: DoT application, ticks, refresh, expiration, lethal and secret projections, nameplate reuse and toggles passed")

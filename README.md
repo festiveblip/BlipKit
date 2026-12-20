@@ -10,6 +10,8 @@ In WoWUp, choose **Install from URL** and enter `https://github.com/festiveblip/
 
 Open **BlipKit Settings** with `/bk` or `/blip`, by left-clicking the **BK** minimap button, or from **Options → AddOns → BlipKit**. If you use a minimap button collector such as EllesmereUI's, look for **BK** in its button group. From settings you can enable modules, change their options, open the Dungeon Browser, and use tools like marker refresh and item diagnostics. Drag the button around the map to reposition it when it's not in a collector; hide or reset it from **General**.
 
+**New in 1.3.5:** Kill Indicator shows estimated Ferocious Bite damage on your enemy target, with a skull when the Bite alone is projected to kill.
+
 **New in 1.3.4:** Combat Text scrolls up the right side with larger outlined lettering, a brighter Hurricane count, and an adjustable font size.
 
 **New in 1.3.3:** Item overlays use outlined, color-coded letter badges instead of tiny icons, including on Blizzard's bank buttons.
@@ -103,7 +105,9 @@ Combat Text scrolls upward and fades on the right side by default. The update mo
 
 ## Kill Indicator
 
-Kill Indicator estimates the damage left in your DoTs, including Moonfire, Insect Swarm, Rake, Rip, Corruption, and Serpent Sting. On Blizzard and EllesmereUI target frames and nameplates, an orange segment shows that damage extending from current health toward empty. A skull means the tracked DoTs are expected to finish the enemy without another attack. Nothing is shown when the enemy has no tracked DoTs.
+Kill Indicator estimates the damage left in your DoTs, including Moonfire, Insect Swarm, Rake, Rip, Corruption, and Serpent Sting. On Blizzard and EllesmereUI target frames and nameplates, an orange segment shows that damage extending from current health toward empty. A skull means the tracked DoTs are expected to finish the enemy without another attack. The DoT overlay is hidden when the enemy has no tracked DoTs.
+
+For Druids who know Ferocious Bite, `Bite: N` appears on the current enemy's target frame and nameplate even without DoTs. It uses the low end of the highest learned rank's English Forever tooltip for your current combo points, plus the tooltip's damage per extra energy above the spell cost when energy is readable. `Bite: 0` means there are no readable or tracked points. The skull next to the Bite number means Bite alone is projected to kill. Cast-based combo counts can miss bonus points or count avoided attacks; the estimate doesn't model attack power, talents, armor, or crits separately. Turn off **Show Ferocious Bite damage** under `/bk → Kill Indicator` to keep just the DoT overlay.
 
 In Forever combat, when auras or tick damage are hidden, the estimate uses your spell casts, tooltip damage, and tick timing. It can differ from the actual damage dealt. Use `/bk disable killindicator` or `/bk enable killindicator` to toggle it.
 
