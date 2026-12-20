@@ -214,6 +214,9 @@ assert(ns.Fishing.NormalizeKey("shift-wheeldown") == "SHIFT-MOUSEWHEELDOWN")
 assert(ns.Fishing.IsFishingSpell(7620) and ns.Fishing.IsFishingSpell(1240983) and ns.Fishing.IsFishingSpell(999999))
 assert(not ns.Fishing.IsFishingSpell(5176))
 assert(ns.Fishing.IsFishingPole(990001))
+local _, bigIronRank = ns.Fishing.IsFishingPole(6367)
+local _, ravagedRank = ns.Fishing.IsFishingPole(285094)
+assert(bigIronRank > ravagedRank, "Big Iron (+20) must outrank Ravaged Fishing Pole (+15)")
 
 -- 2. Toggle ON via Bindings.xml entry point: equips best pole + hat + boots, saves MH+OH, sets CVars & MOUSEWHEELDOWN cast.
 BlipKit_ToggleFishing()
