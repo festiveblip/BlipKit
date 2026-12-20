@@ -255,10 +255,10 @@ dead = false
 fire("PLAYER_ALIVE")
 assert(overrides.MOUSEWHEELDOWN and overrides.MOUSEWHEELDOWN.kind == "spell")
 
--- 6. Combat lockdown defers toggle OFF until PLAYER_REGEN_ENABLED.
-combat = true
+-- 6. Combat start clears fishing override before lockdown; toggle OFF defers until PLAYER_REGEN_ENABLED.
 fire("PLAYER_REGEN_DISABLED")
-assert(hudText == "Fishing: Combat")
+assert(overrides.MOUSEWHEELDOWN == nil and hudText == "Fishing: Combat")
+combat = true
 BlipKit_ToggleFishing()
 assert(ns.Fishing.IsActive(), "Should stay active until combat ends")
 combat = false

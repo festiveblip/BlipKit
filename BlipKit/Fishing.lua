@@ -727,7 +727,10 @@ ns.OnEvent("LOOT_CLOSED", function()
 end)
 
 ns.OnEvent("PLAYER_REGEN_DISABLED", function()
-    if settings and settings.active then updateHUD("Fishing: Combat") end
+    if settings and settings.active then
+        if not inCombat() then clearBinding() end
+        updateHUD("Fishing: Combat")
+    end
 end)
 
 ns.OnEvent("PLAYER_REGEN_ENABLED", function()
