@@ -368,9 +368,12 @@ local function toggle(parent, name, click)
     return control
 end
 
-function ProcAlerts.BuildSettings(parent)
+function ProcAlerts.BuildSettings(parent, skin)
     local scroll, content
     local rows, controls = {}, {}
+    local button = skin and skin.button or button
+    local toggle = skin and skin.toggle or toggle
+    local compact = skin and 14 or 0
     local function rowAt(index)
         if rows[index] then return rows[index] end
         local row = CreateFrame("Frame", nil, content)
@@ -445,20 +448,20 @@ function ProcAlerts.BuildSettings(parent)
     button(parent, 120, "Test Preview", previewAlert):SetPoint("TOPLEFT", 20, -116)
     button(parent, 120, "Reset Defaults", reset):SetPoint("TOPLEFT", 150, -116)
 
-    label(parent, "GameFontNormalSmall", "Watched proc"):SetPoint("TOPLEFT", 28, -160)
-    label(parent, "GameFontNormalSmall", "Enabled"):SetPoint("TOPLEFT", 209, -160)
-    label(parent, "GameFontNormalSmall", "Countdown"):SetPoint("TOPLEFT", 281, -160)
-    label(parent, "GameFontNormalSmall", "Sound"):SetPoint("TOPLEFT", 371, -160)
+    label(parent, "GameFontNormalSmall", "Watched proc"):SetPoint("TOPLEFT", 28, -160 + compact)
+    label(parent, "GameFontNormalSmall", "Enabled"):SetPoint("TOPLEFT", 209, -160 + compact)
+    label(parent, "GameFontNormalSmall", "Countdown"):SetPoint("TOPLEFT", 281, -160 + compact)
+    label(parent, "GameFontNormalSmall", "Sound"):SetPoint("TOPLEFT", 371, -160 + compact)
     scroll = CreateFrame("ScrollFrame", nil, parent, "UIPanelScrollFrameTemplate")
-    scroll:SetPoint("TOPLEFT", 20, -177)
-    scroll:SetPoint("BOTTOMRIGHT", -40, 70)
+    scroll:SetPoint("TOPLEFT", 20, -177 + compact)
+    scroll:SetPoint("BOTTOMRIGHT", -40, skin and 65 or 70)
     backdrop(scroll, 0.055, 0.07, 0.095)
     content = CreateFrame("Frame", nil, scroll)
     content:SetSize(500, 1)
     scroll:SetScrollChild(content)
 
     label(parent, "GameFontHighlightSmall", "Spell name or ID"):SetPoint("BOTTOMLEFT", 20, 47)
-    local input = CreateFrame("EditBox", nil, parent, "InputBoxTemplate")
+    local input = skin and skin.input(parent) or CreateFrame("EditBox", nil, parent, "InputBoxTemplate")
     input:SetPoint("BOTTOMLEFT", 26, 18)
     input:SetSize(285, 26)
     input:SetAutoFocus(false)

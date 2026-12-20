@@ -30,6 +30,7 @@ local function button(parent, value, width, click)
     fill(control, "BACKGROUND", 0.15, 0.21, 0.27)
     control:SetHighlightTexture(fill(control, "HIGHLIGHT", 0.35, 0.86, 0.77, 0.18))
     control.text = label(control, value)
+    control:SetFontString(control.text)
     control.text:SetPoint("CENTER")
     control:SetScript("OnClick", click)
     return control
@@ -45,8 +46,8 @@ function ns.RefreshSettings()
     for _, refresh in ipairs(refreshers) do refresh() end
 end
 
-local function checkbox(parent, title, x, y, get, set)
-    local control = place(CreateFrame("CheckButton", nil, parent), parent, x, y)
+local function checkButton(parent, title, click)
+    local control = CreateFrame("CheckButton", nil, parent)
     control:SetSize(20, 20)
     fill(control, "BACKGROUND", 0.17, 0.24, 0.29)
     control:SetHighlightTexture(fill(control, "HIGHLIGHT", 0.35, 0.86, 0.77, 0.22))
@@ -54,29 +55,38 @@ local function checkbox(parent, title, x, y, get, set)
     mark:ClearAllPoints()
     mark:SetPoint("TOPLEFT", 4, -4)
     mark:SetPoint("BOTTOMRIGHT", -4, 4)
-    local text = label(control, title)
-    text:SetPoint("LEFT", control, "RIGHT", 8, 0)
-    control:SetHitRectInsets(0, -text:GetStringWidth() - 8, 0, 0)
-    control:SetScript("OnClick", function(self)
-        set(not not self:GetChecked())
-        ns.RefreshSettings()
-    end)
-    watch(function()
-        local checked = get()
-        control:SetChecked(checked)
-        mark:SetShown(checked)
-    end)
+    control:SetCheckedTexture(mark)
+    if title then
+        local text = label(control, title)
+        text:SetPoint("LEFT", control, "RIGHT", 8, 0)
+        control:SetHitRectInsets(0, -text:GetStringWidth() - 8, 0, 0)
+    end
+    control:SetScript("OnClick", function(self) click(not not self:GetChecked()) end)
     return control
 end
 
-local function entry(parent, title, y, width, apply, get)
-    place(label(parent, title, "GameFontHighlightSmall", muted), parent, 0, y)
-    local input = place(CreateFrame("EditBox", nil, parent), parent, 0, y + 20)
-    input:SetSize(width, 28)
+local function checkbox(parent, title, x, y, get, set)
+    local control = place(checkButton(parent, title, function(checked)
+        set(checked)
+        ns.RefreshSettings()
+    end), parent, x, y)
+    watch(function() control:SetChecked(get()) end)
+    return control
+end
+
+local function editBox(parent)
+    local input = CreateFrame("EditBox", nil, parent)
     input:SetFontObject(GameFontHighlight)
     input:SetTextInsets(8, 8, 0, 0)
     input:SetAutoFocus(false)
     fill(input, "BACKGROUND", 0.09, 0.13, 0.17)
+    return input
+end
+
+local function entry(parent, title, y, width, apply, get)
+    place(label(parent, title, "GameFontHighlightSmall", muted), parent, 0, y)
+    local input = place(editBox(parent), parent, 0, y + 20)
+    input:SetSize(width, 28)
     local function submit()
         local value = input:GetText():match("^%s*(.-)%s*$")
         input:ClearFocus()
@@ -250,7 +260,15 @@ local function addControls(id, page, settings, controls)
         watch(function() popout:SetShown(settings.enabled) end)
         local proc = place(CreateFrame("Frame", nil, controls), controls, -16, -48)
         proc:SetSize(560, 369)
-        ns.ProcAlerts.BuildSettings(proc)
+        ns.ProcAlerts.BuildSettings(proc, {
+            button = function(parent, width, text, click)
+                local control = button(parent, text, width, click)
+                control:SetHeight(24)
+                return control
+            end,
+            toggle = checkButton,
+            input = editBox,
+        })
     elseif id == "killindicator" then
         local threshold = place(label(controls, "", nil, accent), controls, 0, 0)
         local slider = place(CreateFrame("Slider", nil, controls), controls, 0, 23)
