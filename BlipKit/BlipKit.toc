@@ -3,7 +3,7 @@
 ## Title: BlipKit
 ## Notes: Gear upgrades, TSM markers, dungeon browser, dialog keys, proc alerts, kill indicators, trinkets, fishing, and sparkles
 ## Author: festiveblip
-## Version: 1.2.1
+## Version: 1.2.2
 ## OptionalDeps: ForeverBiS, ForeverLevelingBiS, EllesmereUI, EllesmereUIBags, EUIStandaloneBags, TradeSkillMaster, EllesmereUINameplates, EllesmereUIUnitFrames
 ## SavedVariablesPerCharacter: BlipKitDB
 ## X-Credits: Data from ForeverDB.net (https://foreverdb.net)
