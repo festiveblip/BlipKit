@@ -347,7 +347,31 @@ ContainerFrameCombinedBags = {
 
 _G.ITEM_MOD_SPELL_DAMAGE_DONE_SHORT = "Spell Damage"
 _G.ITEM_MOD_SPELL_HEALING_DONE_SHORT = "Spell Healing"
-Minimap = { HookScript = function() end }
+do
+    local createFrame = CreateFrame
+    local noop = function() end
+    Minimap = { HookScript = noop, GetWidth = function() return 140 end, GetHeight = function() return 140 end }
+    CreateFrame = function(frameType, name, parent, ...)
+        local frame = createFrame(frameType, name, parent, ...)
+        if name == "LibDBIcon10_BlipKit" then
+            local createTexture = frame.CreateTexture
+            function frame:CreateTexture(...)
+                local texture = createTexture(self, ...)
+                texture.GetParent = function() return frame end
+                texture.GetVertexColor = function() return 1, 1, 1 end
+                texture.SetTexCoord = noop
+                return texture
+            end
+            function frame:CreateAnimationGroup()
+                return { SetToFinalAlpha = noop, CreateAnimation = function()
+                    return { SetOrder = noop, SetDuration = noop, SetFromAlpha = noop, SetToAlpha = noop, SetStartDelay = noop }
+                end }
+            end
+            frame.parent = parent
+        end
+        return frame
+    end
+end
 for file in io.lines("BlipKit/BlipKit.toc") do
     if file:match("%.lua$") then assert(loadfile("BlipKit/" .. file:gsub("\\", "/")))("BlipKit", ns) end
 end
@@ -364,7 +388,12 @@ event("ADDON_LOADED", "BlipKit")
 event("PLAYER_LOGIN")
 assert(BlipKitDB.minimap.hide and BlipKitDB.minimap.minimapPos == 270 and BlipKitDB.minimap.angle == nil)
 local minimapIcons = LibStub("LibDBIcon-1.0")
-assert(minimapIcons:IsRegistered("BlipKit") and not minimapIcons:GetMinimapButton("BlipKit"))
+local launcherButton = assert(minimapIcons:GetMinimapButton("BlipKit"), "A collector must be able to find a hidden launcher at login")
+assert(minimapIcons:IsRegistered("BlipKit") and launcherButton.parent == Minimap and not launcherButton:IsShown())
+assert(launcherButton.db == BlipKitDB.minimap)
+BlipKitDB.minimap.hide = false
+minimapIcons:Show("BlipKit")
+assert(minimapIcons:GetMinimapButton("BlipKit") == launcherButton and launcherButton:IsShown())
 assert(SLASH_BLIPKIT1 == "/bk" and SLASH_BLIPKIT2 == "/blip")
 local openSettings, settingsOpens = ns.OpenSettings, 0
 ns.OpenSettings = function() settingsOpens = settingsOpens + 1 end

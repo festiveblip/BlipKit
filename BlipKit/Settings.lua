@@ -163,7 +163,12 @@ local function registerLauncher()
             tooltip:AddLine("Left-click to open settings.", 1, 1, 1)
         end,
     })
+    -- Collectors that scan at login still need a frame for a hidden launcher.
+    local hidden = options.hide
+    options.hide = false
     minimap:Register(addonName, launcher, options)
+    options.hide = hidden
+    if hidden then minimap:Hide(addonName) end
 end
 
 local function general(page)
