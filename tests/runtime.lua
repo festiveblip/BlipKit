@@ -2,6 +2,7 @@ local ns, scripts, registered = {}, {}, {}
 local timers, worn, bags = {}, {}, { [0] = {}, [6] = {} }
 local playerBank, overlay
 local keyboard, combat, keyboardFocus, modifier
+local popupScripts = {}
 
 CreateFrame = function()
     local frame = {
@@ -16,6 +17,17 @@ end
 InCombatLockdown = function() return combat end
 GetCurrentKeyBoardFocus = function() return keyboardFocus end
 IsModifierKeyDown = function() return modifier end
+local function staticPopup()
+    return {
+        IsVisible = function(self) return self.shown end,
+        IsProtected = function(self) return self.protected end,
+        HookScript = function(self, event, callback)
+            assert(event == "OnKeyDown" and not popupScripts[self])
+            popupScripts[self] = callback
+        end,
+    }
+end
+StaticPopup1, StaticPopup4 = staticPopup(), staticPopup()
 C_Timer = { After = function(_, callback) timers[#timers + 1] = callback end }
 Enum = { BagIndex = { Backpack = 0, CharacterBankTab_1 = 6 }, BankType = { Character = 0 } }
 C_Bank = {
@@ -199,12 +211,51 @@ do
     key("SPACE")
     modifier = nil
 
-    StaticPopup1 = dialogButton("popup")
+    local function popupKey(popup, name, expected)
+        lastAction = nil
+        popupScripts[popup](popup, name)
+        assert(lastAction == expected, name)
+    end
+    StaticPopup1.shown = true
     StaticPopup1Button1 = dialogButton("confirm", StaticPopup1)
-    key("SPACE", "confirm")
-    StaticPopup1Button1.protected = true
+    popupKey(StaticPopup1, "SPACE", "confirm")
+    popupKey(StaticPopup1, "1")
     key("SPACE")
+    StaticPopup1Button1.enabled = false
+    popupKey(StaticPopup1, "SPACE")
+    StaticPopup1Button1.enabled = true
+    StaticPopup1Button1.shown = false
+    popupKey(StaticPopup1, "SPACE")
+    StaticPopup1Button1.shown = true
+    StaticPopup1Button1.protected = true
+    popupKey(StaticPopup1, "SPACE")
+    StaticPopup1Button1.protected = false
+    StaticPopup1.protected = true
+    popupKey(StaticPopup1, "SPACE")
+    StaticPopup1.protected = false
     StaticPopup1.shown = false
+    popupKey(StaticPopup1, "SPACE")
+
+    StaticPopup4.shown = true
+    local fourthButton = dialogButton("confirm4", StaticPopup4)
+    function StaticPopup4:GetButton1() return fourthButton end
+    popupKey(StaticPopup4, "SPACE", "confirm4")
+    key("SPACE")
+    keyboardFocus = {}
+    popupKey(StaticPopup4, "SPACE")
+    keyboardFocus, modifier = nil, true
+    popupKey(StaticPopup4, "SPACE")
+    modifier, combat = nil, true
+    popupKey(StaticPopup4, "SPACE")
+    combat = false
+    SlashCmdList.BLIPKIT("disable dialogkey")
+    popupKey(StaticPopup4, "SPACE")
+    SlashCmdList.BLIPKIT("enable dialogkey")
+    SlashCmdList.BLIPKIT("dialogkey key f8")
+    popupKey(StaticPopup4, "SPACE")
+    popupKey(StaticPopup4, "F8", "confirm4")
+    SlashCmdList.BLIPKIT("dialogkey key space")
+    StaticPopup4.shown = false
     QuestFrameAcceptButton.shown, QuestFrameCompleteButton.shown = false, true
     QuestFrameCompleteButton.enabled = false
     key("SPACE")
@@ -306,7 +357,8 @@ do
     SlashCmdList.BLIPKIT("dialogkey key space")
     QuestFrame, QuestFrameAcceptButton, QuestFrameCompleteButton, QuestFrameCompleteQuestButton = nil, nil, nil, nil
     QuestFrameRewardPanel, QuestFrameGreetingPanel, QuestTitleButton1, QuestTitleButton2 = nil, nil, nil, nil
-    QuestInfoFrame, GetNumQuestChoices, StaticPopup1, StaticPopup1Button1, GossipFrame, C_GossipInfo = nil, nil, nil, nil, nil, nil
+    QuestInfoFrame, GetNumQuestChoices, StaticPopup1, StaticPopup1Button1, StaticPopup4 = nil, nil, nil, nil, nil
+    GossipFrame, C_GossipInfo = nil, nil
     print("Mock runtime: DialogKey quest, popup, gossip, input pass-through and settings passed")
 end
 

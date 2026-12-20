@@ -1,5 +1,6 @@
 local _, ns = ...
 local settings, keyboard
+local popups = {}
 local help = "dialogkey [key <key|off> | numberkeys]"
 
 local function visible(frame)
@@ -85,12 +86,8 @@ local function greeting(panel, index)
 end
 
 local function action(index)
-    local popup = _G.StaticPopup1
-    if visible(popup) then
-        if not index and not (popup.IsProtected and popup:IsProtected()) then
-            return click(popup.GetButton1 and popup:GetButton1() or _G.StaticPopup1Button1)
-        end
-        return
+    for _, popup in ipairs(popups) do
+        if visible(popup) then return end
     end
     if visible(_G.QuestFrame) then
         if index then
@@ -114,11 +111,15 @@ local function updateKeyboard()
         and (settings.key or settings.numberKeys) and true or false)
 end
 
+local function canHandleKey()
+    return ns.IsEnabled("dialogkey") and not IsModifierKeyDown()
+        and not (GetCurrentKeyBoardFocus and GetCurrentKeyBoardFocus() or visible(_G.ChatFrameEditBox))
+end
+
 local function keyDown(self, key)
     if InCombatLockdown() then return end
     self:SetPropagateKeyboardInput(true)
-    if not ns.IsEnabled("dialogkey") or IsModifierKeyDown() then return end
-    if GetCurrentKeyBoardFocus and GetCurrentKeyBoardFocus() or visible(_G.ChatFrameEditBox) then return end
+    if not canHandleKey() then return end
 
     local index
     if key ~= settings.key then
@@ -129,6 +130,22 @@ local function keyDown(self, key)
     if run then
         self:SetPropagateKeyboardInput(false)
         run(target)
+    end
+end
+
+local function hookPopups()
+    for i = 1, _G.STATICPOPUP_NUMDIALOGS or 4 do
+        local name = "StaticPopup" .. i
+        local popup = _G[name]
+        if popup then
+            popups[#popups + 1] = popup
+            popup:HookScript("OnKeyDown", function(self, key)
+                if key ~= settings.key or InCombatLockdown() or not canHandleKey() then return end
+                if not visible(self) or self.IsProtected and self:IsProtected() then return end
+                local button = self.GetButton1 and self:GetButton1() or _G[name .. "Button1"]
+                if clickable(button) then button:Click() end
+            end)
+        end
     end
 end
 
@@ -158,6 +175,7 @@ ns.RegisterModule("dialogkey", {
         keyboard = CreateFrame("Frame")
         keyboard:EnableKeyboard(true)
         keyboard:SetScript("OnKeyDown", keyDown)
+        hookPopups()
         updateKeyboard()
     end,
     setEnabled = updateKeyboard,
