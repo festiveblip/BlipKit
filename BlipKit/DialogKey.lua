@@ -85,9 +85,22 @@ local function greeting(panel, index)
     return click(_G["QuestTitleButton" .. index])
 end
 
+local function popupAction(entry)
+    local popup = entry.frame
+    if not visible(popup) or popup.IsProtected and popup:IsProtected() then return end
+    return click(popup.GetButton1 and popup:GetButton1() or _G[entry.buttonName])
+end
+
+local function hasPopupHook(entry)
+    return entry.keyScript and entry.frame:GetScript("OnKeyDown") == entry.keyScript
+end
+
 local function action(index)
-    for _, popup in ipairs(popups) do
-        if visible(popup) then return end
+    for _, entry in ipairs(popups) do
+        if visible(entry.frame) then
+            if not index and not hasPopupHook(entry) then return popupAction(entry) end
+            return
+        end
     end
     if visible(_G.QuestFrame) then
         if index then
@@ -138,13 +151,20 @@ local function hookPopups()
         local name = "StaticPopup" .. i
         local popup = _G[name]
         if popup then
-            popups[#popups + 1] = popup
-            popup:HookScript("OnKeyDown", function(self, key)
+            local entry = { frame = popup, buttonName = name .. "Button1" }
+            popups[#popups + 1] = entry
+            local function popupKeyDown(_, key)
                 if key ~= settings.key or InCombatLockdown() or not canHandleKey() then return end
-                if not visible(self) or self.IsProtected and self:IsProtected() then return end
-                local button = self.GetButton1 and self:GetButton1() or _G[name .. "Button1"]
-                if clickable(button) then button:Click() end
-            end)
+                local run, button = popupAction(entry)
+                if run then run(button) end
+            end
+            local function hookKeyDown(self)
+                if hasPopupHook(entry) then return end
+                self:HookScript("OnKeyDown", popupKeyDown)
+                entry.keyScript = self:GetScript("OnKeyDown")
+            end
+            popup:HookScript("OnShow", hookKeyDown)
+            hookKeyDown(popup)
         end
     end
 end
