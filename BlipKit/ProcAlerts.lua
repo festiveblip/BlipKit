@@ -116,7 +116,7 @@ local function normalizeAura(aura)
     local applications, secretStacks = auraField(aura.applications, "number")
     return {
         spellId = spellId, name = name, icon = icon, applications = applications,
-        expires = duration and duration > 0 and expires and expires > 0 and expires or nil,
+        expires = (not duration or duration > 0) and expires and expires > 0 and expires or nil,
     }, secretId or secretName or secretIcon or secretDuration or secretExpires or secretStacks
 end
 
@@ -290,7 +290,7 @@ local function refresh(sound)
     end
     if restricted then
         for _, proc in ipairs(watched) do
-            if settings.procs[proc.key].enabled then
+            if settings.procs[proc.key].enabled and not current[proc.key] then
                 local aura = queryProc(proc)
                 if aura and (not aura.expires or aura.expires > now) then current[proc.key] = aura end
             end

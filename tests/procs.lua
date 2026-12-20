@@ -306,6 +306,38 @@ local clearcasting = assert(find("FontString", "Clearcasting")).parent
 assert(clearcasting.stack.text == "" and clearcasting.timer.text == "" and clearcasting.icon.texture ~= secret)
 advance(1)
 assert(find("FontString", "Readable Shadow Trance") and not find("FontString", "Readable Custom ID"))
+
+local indexed = aura(12536, "Indexed Clearcasting", 9, 4)
+indexed.icon = "indexedIcon"
+local partial = aura(17941, "Timed Shadow Trance", 3)
+partial.duration = secret
+local fallbackIDReads = 0
+C_UnitAuras.GetPlayerAuraBySpellID = function(id)
+    if id == 12536 then
+        fallbackIDReads = fallbackIDReads + 1
+        return { spellId = id }
+    end
+    if id == 98765 then return aura(id, "Fallback Custom ID", 6) end
+end
+C_UnitAuras.GetAuraDataByIndex = function(_, index)
+    if index == 1 then return indexed end
+    if index == 2 then return partial end
+end
+event("UNIT_AURA", "player")
+local indexedCard = assert(find("FontString", "Indexed Clearcasting")).parent
+assert(fallbackIDReads == 0 and indexedCard.timer.text == "9" and indexedCard.stack.text == "4"
+    and indexedCard.icon.texture == "indexedIcon" and find("FontString", "Fallback Custom ID"),
+    "fallback only fills procs missing from the index scan")
+local timedCard = assert(find("FontString", "Timed Shadow Trance")).parent
+assert(timedCard.timer.text == "3.0", "a readable expiry still counts down with secret duration")
+advance(2)
+assert(timedCard.timer.text == "1.0")
+advance(1)
+assert(not find("FontString", "Timed Shadow Trance") and find("FontString", "Indexed Clearcasting"),
+    "the proc with secret duration expires on time")
+event("UNIT_AURA", "player")
+assert(not find("FontString", "Timed Shadow Trance"), "rescanning an expired proc does not revive it")
+
 C_UnitAuras.GetAuraDataByIndex = function() return nil end
 event("UNIT_AURA", "player")
 assert(not anchor:IsShown(), "empty scan clears restricted and readable cards")
