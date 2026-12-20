@@ -2,6 +2,7 @@ local ns, frames, timers, messages = {}, {}, {}, {}
 local bags = { [0] = { 101, 102 }, [1] = { 103 }, [6] = { 104 } }
 local equipped, swaps = { [13] = 201, [14] = 202 }, {}
 local combat, cursor, targeting
+local bagCooldownStart = 20
 local report = print
 print = function(message) messages[#messages + 1] = message end
 
@@ -63,7 +64,7 @@ C_Container = {
         local id = bags[bag][slot]
         return id and { itemID = id, hyperlink = "item:" .. id, iconFileID = id + 1000 }
     end,
-    GetContainerItemCooldown = function(bag, slot) return 20, bags[bag][slot], 1 end,
+    GetContainerItemCooldown = function(bag, slot) return bagCooldownStart, bags[bag][slot], 1 end,
     PickupContainerItem = function(bag, slot)
         assert(not combat and not cursor and not targeting)
         cursor = { bag = bag, slot = slot, id = bags[bag][slot] }
@@ -205,6 +206,9 @@ event("BAG_UPDATE_DELAYED")
 assert(not menu.empty.shown and #choices() == 2)
 event("SPELL_UPDATE_COOLDOWN")
 assert(choices()[1].cooldown.duration == 201)
+bagCooldownStart = 42
+event("BAG_UPDATE_COOLDOWN")
+assert(choices()[1].cooldown.start == 42, "bag cooldown event refreshes the open flyout")
 report("Trinket Menu: bag filtering, empty state, hover, cooldowns and immediate equip passed")
 
 combat = true

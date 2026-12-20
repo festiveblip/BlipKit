@@ -377,6 +377,7 @@ ns.OnEvent("PLAYER_EQUIPMENT_CHANGED", function()
     if bar and visible() then refreshSlots() end
 end)
 ns.OnEvent("BAG_UPDATE_DELAYED", refreshMenu)
+ns.OnEvent("BAG_UPDATE_COOLDOWN", refreshCooldowns)
 ns.OnEvent("SPELL_UPDATE_COOLDOWN", function()
     if bar and visible() then refreshCooldowns() end
 end)
