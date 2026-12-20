@@ -3,6 +3,10 @@ local id, defaultThreshold = "killindicator", 20
 local settings, queued
 local plates, active, overlays = {}, {}, {}
 
+local function isSecret(value)
+    return issecretvalue and issecretvalue(value)
+end
+
 local function targetBar()
     local eui = _G.EllesmereUIUnitFrames_Target
     if eui and eui.Health and eui:IsVisible() then return eui.Health end
@@ -61,6 +65,11 @@ end
 
 local function updateHighlight(unit, overlay)
     local health, maximum = UnitHealth(unit), UnitHealthMax(unit)
+    if isSecret(health) or isSecret(maximum) then
+        overlay.highlight:Hide()
+        overlay:Show()
+        return
+    end
     overlay:SetShown(health > 0 and maximum > 0)
     overlay.highlight:SetShown(health * 100 <= maximum * settings.threshold)
 end

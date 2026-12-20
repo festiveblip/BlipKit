@@ -1120,6 +1120,7 @@ do
         function frame:GetChildren() return (unpack or table.unpack)(self.children) end
         function frame:HookScript(script, callback) self.hooks[script] = callback end
         function frame:SetShown(shown) self.shown = shown end
+        function frame:Show() self.shown = true end
         function frame:Hide() self.shown = false end
         function frame:IsShown() return self.shown end
         function frame:IsVisible() return self.shown end
@@ -1162,6 +1163,18 @@ do
     assert(plateOverlay.parent == stockBar and plateOverlay.strata == stockBar.strata and plateOverlay.level == 8)
     assert(targetOverlay.textures.OVERLAY.points[1][4] == 20 and not targetOverlay.textures.ARTWORK.shown)
     assert(plateOverlay.textures.ARTWORK.shown, "exact threshold highlights the nameplate")
+
+    local secret = {}
+    issecretvalue = function(value) return rawequal(value, secret) end
+    units.nameplate1.health = secret
+    event("UNIT_HEALTH", "nameplate1")
+    assert(plateOverlay.shown and not plateOverlay.textures.ARTWORK.shown, "secret health hides only the highlight")
+    units.nameplate1.health, units.nameplate1.maximum = 20, secret
+    event("UNIT_MAXHEALTH", "nameplate1")
+    assert(plateOverlay.shown and not plateOverlay.textures.ARTWORK.shown, "secret max health hides only the highlight")
+    units.nameplate1.maximum = 100
+    event("UNIT_MAXHEALTH", "nameplate1")
+    assert(plateOverlay.textures.ARTWORK.shown, "highlight returns once both values are readable")
 
     SlashCmdList.BLIPKIT("killindicator 35")
     assert(settings.threshold == 35 and targetOverlay.textures.OVERLAY.points[1][4] == 35
