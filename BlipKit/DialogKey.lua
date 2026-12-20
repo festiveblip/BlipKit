@@ -68,6 +68,22 @@ local function reward(index)
     if button and button.type == "choice" then return click(button) end
 end
 
+local function greeting(panel, index)
+    local pool = panel.titleButtonPool
+    if pool then
+        local buttons = {}
+        for button in pool:EnumerateActive() do
+            local top = visible(button) and button:GetTop()
+            if top then buttons[#buttons + 1] = { button = button, top = top } end
+        end
+        if #buttons > 0 then
+            table.sort(buttons, function(a, b) return a.top > b.top end)
+            return click(buttons[index] and buttons[index].button)
+        end
+    end
+    return click(_G["QuestTitleButton" .. index])
+end
+
 local function action(index)
     local popup = _G.StaticPopup1
     if visible(popup) then
@@ -79,7 +95,8 @@ local function action(index)
     if visible(_G.QuestFrame) then
         if index then
             if visible(_G.QuestFrameRewardPanel) then return reward(index) end
-            if visible(_G.QuestFrameGreetingPanel) then return click(_G["QuestTitleButton" .. index]) end
+            local panel = _G.QuestFrameGreetingPanel
+            if visible(panel) then return greeting(panel, index) end
         else
             for _, name in ipairs({ "QuestFrameAcceptButton", "QuestFrameCompleteButton", "QuestFrameCompleteQuestButton" }) do
                 local run, button = click(_G[name])

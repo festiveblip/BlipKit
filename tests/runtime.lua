@@ -232,6 +232,26 @@ do
     QuestTitleButton2 = dialogButton("available", QuestFrameGreetingPanel)
     key("2", "available")
 
+    local upper, lower = QuestTitleButton1, QuestTitleButton2
+    QuestTitleButton1, QuestTitleButton2 = nil, nil
+    local hidden = dialogButton("hidden", QuestFrameGreetingPanel)
+    hidden.shown = false
+    function upper:GetTop() return 200 end
+    function lower:GetTop() return 100 end
+    function hidden:GetTop() return 300 end
+    QuestFrameGreetingPanel.titleButtonPool = {
+        EnumerateActive = function()
+            local entries, index = { lower, hidden, upper }, 0
+            return function()
+                index = index + 1
+                return entries[index]
+            end
+        end,
+    }
+    key("1", "active")
+    key("2", "available")
+    key("3")
+
     QuestFrame.shown = false
     GossipFrame = dialogButton("gossip")
     GossipTitleButton1 = dialogButton("available", GossipFrame, "Available")
