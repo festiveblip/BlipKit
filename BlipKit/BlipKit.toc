@@ -6,6 +6,7 @@
 ## Version: 1.3.6
 ## OptionalDeps: ForeverBiS, ForeverLevelingBiS, EllesmereUI, EllesmereUIBags, EUIStandaloneBags, TradeSkillMaster, EllesmereUINameplates, EllesmereUIUnitFrames
 ## SavedVariablesPerCharacter: BlipKitDB
+## SavedVariables: BlipKitAccountDB
 ## X-Credits: Data from ForeverDB.net (https://foreverdb.net)
 
 Libs\LibStub.lua

@@ -25,6 +25,8 @@ end
 function methods:GetPoint() return unpack(self.point) end
 function methods:ClearAllPoints() self.point = nil end
 function methods:SetSize(width, height) self.width, self.height = width, height end
+function methods:GetWidth() return self.width end
+function methods:GetHeight() return self.height end
 function methods:SetShown(shown)
     assert(not self.protected or not combat, "cannot change protected visibility during combat")
     self.shown = not not shown
@@ -60,6 +62,7 @@ end
 methods.CreateFontString = object
 
 UIParent = object()
+UIParent:SetSize(400, 400)
 CreateFrame = function(kind, _, parent, template)
     local frame = object()
     frame.kind, frame.parent, frame.template = kind, parent, template
@@ -135,6 +138,8 @@ assert(#frames == 1, "protected UI not created before login")
 event("PLAYER_LOGIN")
 flushTimers()
 local settings = BlipKitDB.modules.trinkets
+local position = BlipKitAccountDB.trinketPosition
+assert(position.point == "BOTTOM" and position.x == 30 and position.y == 40, "migrate the first character's placement")
 assert(ns.IsEnabled("trinkets") and settings.shown and settings.vertical and not settings.locked)
 slash("modules")
 assert(messages[#messages] == "Trinket Menu (trinkets): enabled")
@@ -182,7 +187,7 @@ runScript(top, "OnDragStart")
 assert(not settings.locked and bar.moving)
 bar:SetPoint("TOP", UIParent, "TOP", 18, -60)
 runScript(top, "OnDragStop")
-assert(settings.point == "TOP" and settings.x == 18 and settings.y == -60 and not bar.moving)
+assert(position.point == "TOP" and position.x == 18 and position.y == -60 and not bar.moving)
 slash("trinkets orient")
 assert(not settings.vertical and bottom.point[4] > 0 and bottom.point[5] == 0)
 assert(bottom.point[4] == top.width + 4 and bar.width == 76 and bar.height == 36)
@@ -191,7 +196,7 @@ assert(settings.vertical and bottom.point[4] == 0 and bottom.point[5] < 0)
 slash("trinkets horizontal")
 assert(not settings.vertical)
 slash("trinkets reset")
-assert(settings.point == "CENTER" and settings.x == 0 and settings.y == -150 and bar.point[1] == "CENTER")
+assert(position.point == "CENTER" and position.x == 0 and position.y == -150 and bar.point[1] == "CENTER")
 slash("trinkets nonsense")
 assert(messages[#messages]:match("^Usage:"))
 slash("trinkets")
@@ -230,6 +235,35 @@ menu.hover = false
 runScript(menu, "OnLeave")
 flushTimers()
 assert(not menu.shown)
+local function assertDirection(x, y, from, to)
+    bar.GetCenter = function() return x, y end
+    runScript(top, "OnEnter")
+    assert(menu.shown and menu.point[1] == from and menu.point[3] == to)
+    runScript(menu, "OnLeave")
+    flushTimers()
+    assert(not menu.shown)
+end
+slash("trinkets vertical")
+assertDirection(306, 200, "TOPLEFT", "TOPRIGHT")
+assertDirection(307, 200, "TOPRIGHT", "TOPLEFT")
+assertDirection(94, 200, "TOPRIGHT", "TOPLEFT")
+assertDirection(93, 200, "TOPLEFT", "TOPRIGHT")
+slash("trinkets horizontal")
+assertDirection(200, 346, "BOTTOMLEFT", "TOPLEFT")
+assertDirection(200, 347, "TOPLEFT", "BOTTOMLEFT")
+assertDirection(200, 54, "TOPLEFT", "BOTTOMLEFT")
+assertDirection(200, 53, "BOTTOMLEFT", "TOPLEFT")
+slash("trinkets vertical")
+bar.GetCenter = function() return 310, 200 end
+runScript(top, "OnEnter")
+assert(menu.point[1] == "TOPRIGHT")
+bags[1][1] = nil
+event("BAG_UPDATE_DELAYED")
+assert(menu.point[1] == "TOPLEFT" and menu.width == 36, "an open flyout rechecks available space when resized")
+bags[1][1] = 103
+slash("trinkets horizontal")
+bar.GetCenter = nil
+report("Trinket Menu: edge-first flyouts, exact fits, and resize fallback passed")
 do
     local secret = setmetatable({}, { __lt = function() error("secret comparison") end })
     local inventory, container = GetInventoryItemCooldown, C_Container.GetContainerItemCooldown
@@ -340,3 +374,24 @@ assert(not bar.shown and not shield.shown and #swaps == 2)
 slash("enable trinkets")
 assert(ns.IsEnabled("trinkets") and bar.shown and bar.alpha == 1)
 report("Trinket Menu: combat queue, moved and missing items, cancellation, busy cursor and disable passed")
+
+local function loginCharacter(saved)
+    ns, frames, timers = {}, {}, {}
+    BlipKitDB = { modules = { trinkets = saved } }
+    assert(loadfile("BlipKit/Core.lua"))("BlipKit", ns)
+    assert(loadfile("BlipKit/TrinketMenu.lua"))("BlipKit", ns)
+    event("ADDON_LOADED", "BlipKit")
+    event("PLAYER_LOGIN")
+    flushTimers()
+    for _, frame in ipairs(frames) do
+        if frame.attributes.item1 == "13" then return frame.parent end
+    end
+end
+
+local otherBar = loginCharacter({ point = "TOP", x = 10, y = -40, locked = true })
+assert(BlipKitAccountDB.trinketPosition == position and otherBar.point[1] == "CENTER")
+assert(otherBar.point[4] == 0 and otherBar.point[5] == -150 and BlipKitDB.modules.trinkets.locked)
+BlipKitAccountDB = nil
+local freshBar = loginCharacter({})
+assert(freshBar.point[1] == "CENTER" and freshBar.point[4] == 0 and freshBar.point[5] == -150)
+report("Trinket Menu: legacy position migration, account-wide placement and new-account defaults passed")

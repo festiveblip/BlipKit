@@ -1,8 +1,9 @@
 local _, ns = ...
-local settings, bar, menu, shield, active, dragging, loggedIn
+local settings, position, bar, menu, shield, active, dragging, loggedIn
 local slots, choices, queued = {}, {}, {}
 local bagNames = { "Backpack", "Bag_1", "Bag_2", "Bag_3", "Bag_4", "ReagentBag" }
-local defaults = { point = "CENTER", x = 0, y = -150, locked = false, vertical = true, shown = true }
+local defaultPosition = { point = "CENTER", x = 0, y = -150 }
+local defaults = { locked = false, vertical = true, shown = true }
 local size, gap, columns = 36, 4, 6
 
 local function visible()
@@ -180,6 +181,41 @@ local function makeChoice()
     return button
 end
 
+local function coordinate(value)
+    return ns.CanAccess(value) and type(value) == "number"
+end
+
+local function growPositive(center, screenCenter, screenSize, barSize, menuSize)
+    if not (coordinate(center) and coordinate(screenCenter) and coordinate(screenSize) and coordinate(barSize)) then
+        return true
+    end
+    local halfSpace = (screenSize - barSize) / 2
+    local offset = center - screenCenter
+    if offset >= 0 then
+        return halfSpace - offset >= menuSize
+    end
+    return halfSpace + offset < menuSize
+end
+
+local function placeMenu(width, height)
+    local x, y = bar:GetCenter()
+    local centerX, centerY = UIParent:GetCenter()
+    menu:ClearAllPoints()
+    menu.tooltipAnchor = "ANCHOR_RIGHT"
+    if slots[2].vertical then
+        if growPositive(x, centerX, UIParent:GetWidth(), bar:GetWidth(), width) then
+            menu:SetPoint("TOPLEFT", bar, "TOPRIGHT")
+            menu.tooltipAnchor = "ANCHOR_LEFT"
+        else
+            menu:SetPoint("TOPRIGHT", bar, "TOPLEFT")
+        end
+    elseif growPositive(y, centerY, UIParent:GetHeight(), bar:GetHeight(), height) then
+        menu:SetPoint("BOTTOMLEFT", bar, "TOPLEFT")
+    else
+        menu:SetPoint("TOPLEFT", bar, "BOTTOMLEFT")
+    end
+end
+
 local function refreshMenu()
     if not active then return end
     local entries = bagTrinkets()
@@ -200,13 +236,11 @@ local function refreshMenu()
         button:Hide()
     end
     menu.empty:SetShown(#entries == 0)
-    menu:SetSize(#entries == 0 and 108 or math.min(#entries, columns) * (size + gap) - gap,
-        math.max(1, math.ceil(#entries / columns)) * (size + gap) - gap)
+    local width = #entries == 0 and 108 or math.min(#entries, columns) * (size + gap) - gap
+    local height = math.max(1, math.ceil(#entries / columns)) * (size + gap) - gap
+    menu:SetSize(width, height)
+    placeMenu(width, height)
     refreshCooldowns()
-end
-
-local function coordinate(value)
-    return ns.CanAccess(value) and type(value) == "number"
 end
 
 local function openMenu(button)
@@ -216,22 +250,6 @@ local function openMenu(button)
         return
     end
     active = button
-    menu:ClearAllPoints()
-    local x, y = bar:GetCenter()
-    local centerX, centerY = UIParent:GetCenter()
-    menu.tooltipAnchor = "ANCHOR_RIGHT"
-    if slots[2].vertical then
-        if coordinate(x) and coordinate(centerX) and x > centerX then
-            menu:SetPoint("TOPRIGHT", bar, "TOPLEFT")
-        else
-            menu:SetPoint("TOPLEFT", bar, "TOPRIGHT")
-            menu.tooltipAnchor = "ANCHOR_LEFT"
-        end
-    elseif coordinate(y) and coordinate(centerY) and y > centerY then
-        menu:SetPoint("TOPLEFT", bar, "BOTTOMLEFT")
-    else
-        menu:SetPoint("BOTTOMLEFT", bar, "TOPLEFT")
-    end
     refreshMenu()
     menu:Show()
 end
@@ -239,7 +257,7 @@ end
 local function layout()
     if InCombatLockdown() then return end
     bar:ClearAllPoints()
-    bar:SetPoint(settings.point, UIParent, settings.point, settings.x, settings.y)
+    bar:SetPoint(position.point, UIParent, position.point, position.x, position.y)
     slots[2].vertical = settings.vertical
     slots[2]:ClearAllPoints()
     slots[2]:SetPoint("TOPLEFT", slots[1], "TOPLEFT", settings.vertical and 0 or size + gap,
@@ -262,7 +280,7 @@ local function stopDrag()
         if not (coordinate(cx) and coordinate(cy) and coordinate(px) and coordinate(py)) then return end
         point, x, y = "CENTER", cx - px, cy - py
     end
-    if coordinate(x) and coordinate(y) then settings.point, settings.x, settings.y = point, x, y end
+    if coordinate(x) and coordinate(y) then position.point, position.x, position.y = point, x, y end
 end
 
 local function makeBar()
@@ -374,7 +392,7 @@ local function command(args)
         stopDrag()
         if args == "reset" then
             if dragging then dragging = "reset" end
-            settings.point, settings.x, settings.y = defaults.point, defaults.x, defaults.y
+            position.point, position.x, position.y = defaultPosition.point, defaultPosition.x, defaultPosition.y
         elseif args == "orient" then
             settings.vertical = not settings.vertical
         else
@@ -391,6 +409,13 @@ ns.RegisterModule("trinkets", {
     name = "Trinket Menu",
     init = function(saved)
         settings = saved
+        BlipKitAccountDB = BlipKitAccountDB or {}
+        if not BlipKitAccountDB.trinketPosition then
+            local old = type(saved.point) == "string" and coordinate(saved.x) and coordinate(saved.y)
+                and saved or defaultPosition
+            BlipKitAccountDB.trinketPosition = { point = old.point, x = old.x, y = old.y }
+        end
+        position = BlipKitAccountDB.trinketPosition
         for key, value in pairs(defaults) do
             if settings[key] == nil then settings[key] = value end
         end
