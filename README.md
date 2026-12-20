@@ -10,7 +10,7 @@ In WoWUp, choose **Install from URL** and enter `https://github.com/festiveblip/
 
 Open **BlipKit Settings** with `/bk` or `/blip`, by left-clicking the **BK** minimap button, or from **Options → AddOns → BlipKit**. If you use a minimap button collector such as EllesmereUI's, look for **BK** in its button group. From settings you can enable modules, change their options, open the Dungeon Browser, and use tools like marker refresh and item diagnostics. Drag the button around the map to reposition it when it's not in a collector; hide or reset it from **General**.
 
-**New in 1.2.1:** BlipKit registers its launcher with LibDataBroker and LibDBIcon so minimap button collectors can find it. Existing visibility and position settings carry over.
+**New in 1.2.1:** BlipKit registers its launcher with LibDataBroker and LibDBIcon so minimap button collectors can find it. Existing visibility and position settings carry over. The Trinket Menu bar and flyout now use a flat, borderless style.
 
 All modules are enabled by default. Run `/bk modules` to list the toggleable modules and `/bk enable <module>` or `/bk disable <module>` to change one: `gear` (Gear Upgrades), `tsm` (TSM Markers), `dungeons` (Dungeon Browser), `dialogkey` (DialogKey), `procs` (Proc Alerts), `killindicator` (Kill Indicator), `trinkets` (Trinket Menu), or `fishing` (Fishing). Sparkles is always on. Choices are saved per character. The browser can still compare against owned gear when gear badges are disabled. Every `/bk` command also works with `/blip`.
 
