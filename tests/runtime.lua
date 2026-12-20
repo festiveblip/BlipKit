@@ -2,7 +2,6 @@ local ns, scripts, registered = {}, {}, {}
 local timers, worn, bags = {}, {}, { [0] = {}, [6] = {} }
 local playerBank, overlay
 local keyboard, combat, keyboardFocus, modifier
-local popupScripts = {}
 
 CreateFrame = function()
     local frame = {
@@ -18,12 +17,18 @@ InCombatLockdown = function() return combat end
 GetCurrentKeyBoardFocus = function() return keyboardFocus end
 IsModifierKeyDown = function() return modifier end
 local function staticPopup()
+    local handlers = {}
     return {
         IsVisible = function(self) return self.shown end,
         IsProtected = function(self) return self.protected end,
+        GetScript = function(_, event) return handlers[event] end,
+        SetScript = function(_, event, callback) handlers[event] = callback end,
         HookScript = function(self, event, callback)
-            assert(event == "OnKeyDown" and not popupScripts[self])
-            popupScripts[self] = callback
+            local original = self:GetScript(event)
+            self:SetScript(event, original and function(...)
+                original(...)
+                callback(...)
+            end or callback)
         end,
     }
 end
@@ -213,7 +218,7 @@ do
 
     local function popupKey(popup, name, expected)
         lastAction = nil
-        popupScripts[popup](popup, name)
+        popup:GetScript("OnKeyDown")(popup, name)
         assert(lastAction == expected, name)
     end
     StaticPopup1.shown = true
@@ -235,6 +240,28 @@ do
     StaticPopup1.protected = false
     StaticPopup1.shown = false
     popupKey(StaticPopup1, "SPACE")
+
+    local stockKeyCalls = 0
+    local function stockKeyDown() stockKeyCalls = stockKeyCalls + 1 end
+    StaticPopup1.shown = true
+    StaticPopup1:SetScript("OnKeyDown", stockKeyDown)
+    popupKey(StaticPopup1, "SPACE")
+    assert(stockKeyCalls == 1)
+    key("SPACE", "confirm")
+    local show = StaticPopup1:GetScript("OnShow")
+    show(StaticPopup1)
+    popupKey(StaticPopup1, "SPACE", "confirm")
+    assert(stockKeyCalls == 2)
+    key("SPACE")
+    local handler = StaticPopup1:GetScript("OnKeyDown")
+    show(StaticPopup1)
+    assert(StaticPopup1:GetScript("OnKeyDown") == handler)
+    StaticPopup1.shown = false
+    StaticPopup1:SetScript("OnKeyDown", nil)
+    StaticPopup1.shown = true
+    show(StaticPopup1)
+    popupKey(StaticPopup1, "SPACE", "confirm")
+    StaticPopup1.shown = false
 
     StaticPopup4.shown = true
     local fourthButton = dialogButton("confirm4", StaticPopup4)
