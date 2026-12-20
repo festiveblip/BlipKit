@@ -1752,7 +1752,9 @@ local function testKillIndicator()
         "UnitHealthMax", "UnitIsDeadOrGhost", "UnitGUID", "UnitName", "UnitPower", "C_Spell", "C_UnitAuras",
         "C_NamePlate", "EllesmereNameplates_NS", "TargetFrame", "EllesmereUIUnitFrames_Target", "GetModifiedClick",
         "InCombatLockdown", "canaccessvalue", "issecrettable", "UnitClass", "C_SpellBook", "IsPlayerSpell",
-        "IsSpellKnown", "GetComboPoints" }
+        "IsSpellKnown", "GetComboPoints", "UnitAttackPower", "UnitArmor", "UnitLevel", "UnitClassification",
+        "UnitPowerMax", "GetShapeshiftFormID", "C_Traits", "C_ClassTalents", "C_SpecializationInfo", "C_DamageMeter",
+        "GetCritChance" }
     local saved = {}
     for _, key in ipairs(globals) do saved[key] = _G[key] end
     local combat
@@ -2088,6 +2090,7 @@ local function testKillIndicator()
         end,
     }
     C_Spell.GetSpellPowerCost = function() return { { type = 3, cost = 25 } } end
+    UnitArmor = function() return 1, 0 end
     local combo, energy = 2, 75
     UnitPower = function(_, power) return power == 4 and combo or energy end
     local unrelated = frame()
@@ -2143,6 +2146,83 @@ local function testKillIndicator()
     known = true
     event("SPELLS_CHANGED")
     checkBite(euiBite, 855, true, 1)
+    local bite = ns.KillIndicatorBite
+    local ap, penalty, armor, form, classification = 900, -10, 5500, 1, "normal"
+    UnitAttackPower = function() return ap, 110, penalty end
+    UnitArmor = function() return 5500, armor end
+    UnitLevel = function(unit) return unit == "player" and 60 or classification == "worldboss" and -1 or 60 end
+    UnitClassification = function() return classification end
+    GetShapeshiftFormID = function() return form end
+    combo, energy = 2, 75
+    event("UNIT_ATTACK_POWER", "player")
+    assert(bite.estimate() == 302, "530 tooltip plus 74 AP, halved by 5500 armor")
+    ap = secret
+    assert(bite.estimate() == 302, "secret AP retains the cached total")
+    ap, form = 0, 0
+    assert(bite.estimate() == 302, "caster form does not replace Cat AP")
+    ap, form, armor = 900, 1, secret
+    assert(bite.estimate() == math.floor(604 * 5500 / 9066), "secret armor uses level baseline")
+    classification = "worldboss"
+    assert(bite.estimate() == math.floor(604 * 5500 / 9231), "skull boss uses player level plus three")
+    classification, armor = "normal", 5500
+
+    local talentRanks = { 2, 3, 4 }
+    C_SpecializationInfo = {
+        GetActiveSpecGroup = function() return 1 end,
+        GetCombatConfigIDForSpecGroup = function(group) assert(group == 1); return 7 end,
+    }
+    C_Traits = {
+        GetConfigInfo = function(id) assert(id == 7); return { treeIDs = { 10 } } end,
+        GetTreeNodes = function() return { 1, 2, 3 } end,
+        GetNodeInfo = function(_, node) return { entryIDs = { node }, activeRank = talentRanks[node] } end,
+        GetEntryInfo = function(_, entry) return { definitionID = entry } end,
+        GetDefinitionInfo = function(id) return { spellID = ({ 16858, 17069, 1223246 })[id] } end,
+    }
+    event("TRAIT_CONFIG_UPDATED")
+    assert(bite.estimate() == math.floor(302 * 1.06 * 1.06), "Feral Aggression and Naturalist apply per active rank")
+    second.auras = { { spellId = 1822, sourceUnit = "player", expirationTime = now + 9, duration = 9, applications = 1 } }
+    event("UNIT_AURA", "target")
+    assert(bite.estimate() == math.floor(302 * 1.06 * 1.06 * 1.12), "Rend and Tear applies to an active bleed")
+    now = now + 10
+    assert(bite.estimate() == math.floor(302 * 1.06 * 1.06), "expired bleed stops boosting Bite")
+    second.auras, talentRanks = {}, { 0, 0, 0 }
+    event("TRAIT_CONFIG_UPDATED")
+
+    units.player = { guid = "Druid" }
+    local sessions, total = { { sessionID = 9 } }, 419.76
+    C_DamageMeter = {
+        GetAvailableCombatSessions = function() return sessions end,
+        GetCombatSessionSourceFromID = function(id, _, guid)
+            assert(id ~= 9 and guid == "Druid")
+            return { combatSpells = { { spellID = biteId, totalAmount = total, overkillAmount = 0 } } }
+        end,
+    }
+    GetCritChance = function() return 20 end
+    local key = biteId .. ":normal"
+    local function learn(casts, hiddenLast)
+        event("PLAYER_REGEN_DISABLED")
+        for i = 1, casts do
+            combo = hiddenLast and i == casts and secret or 2
+            local guid = "bite-" .. i
+            event("UNIT_SPELLCAST_SENT", "player", second.name, guid, biteId)
+            event("UNIT_SPELLCAST_SUCCEEDED", "player", guid, biteId)
+        end
+        sessions[#sessions + 1] = { sessionID = 9 + #sessions }
+        event("PLAYER_REGEN_ENABLED")
+        combo = 2
+    end
+    learn(1)
+    assert(math.abs(settings.biteRatios[key].ratio - 1.02) < 0.0001 and bite.estimate() == 308,
+        "normalize expected crit contribution before blending against the noncritical midpoint")
+    local firstRatio = settings.biteRatios[key]
+    total = 419.76 * 2
+    learn(2, true)
+    assert(settings.biteRatios[key] == firstRatio, "a counted-only cast invalidates the aggregate for this rank")
+    total = 419.76 * 10
+    learn(10)
+    assert(settings.biteRatios[key].weight == 10 and settings.biteRatios[key].ratio > firstRatio.ratio,
+        "correction converges with capped weight")
+    print("Mock runtime: Bite AP cache, talents, armor, and eligible crit-normalized meter correction passed")
     SlashCmdList.BLIPKIT("disable killindicator")
     assert(not euiTargetOverlay.shown and not euiPlateOverlay.shown)
     SlashCmdList.BLIPKIT("enable killindicator")

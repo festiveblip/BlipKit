@@ -344,6 +344,7 @@ ns.RegisterModule(id, {
     name = "Kill Indicator",
     init = function(data)
         settings = data
+        bite.init(data)
         data.threshold = nil
         if data.bite == nil then data.bite = true end
     end,
@@ -353,6 +354,7 @@ ns.RegisterModule(id, {
             for unit in pairs(plates) do sync(unit) end
         else
             dots.reset()
+            bite.cancelFight()
             bite.resetPoints()
             if tickTimer then tickTimer:Cancel(); tickTimer = nil end
             for unit in pairs(active) do detach(unit) end
@@ -381,7 +383,9 @@ end)
 ns.OnEvent("PLAYER_ENTERING_WORLD", function()
     dots.reset()
     bite.resetPoints()
+    bite.cancelFight()
     bite.updateRank()
+    bite.updateTalents()
     sync("target")
     for unit in pairs(plates) do sync(unit) end
 end)
@@ -394,6 +398,7 @@ end)
 for _, event in ipairs({ "SPELLS_CHANGED", "SPELL_DATA_LOAD_RESULT", "PLAYER_REGEN_ENABLED" }) do
     ns.OnEvent(event, function()
         bite.updateRank()
+        bite.updateTalents()
         schedule()
     end)
 end
@@ -402,7 +407,27 @@ for _, event in ipairs({ "UNIT_POWER_UPDATE", "UNIT_POWER_FREQUENT" }) do
         if isUnit(unit) and unit == "player" then schedule() end
     end)
 end
+for _, event in ipairs({ "TRAIT_CONFIG_UPDATED", "ACTIVE_TALENT_GROUP_CHANGED" }) do
+    ns.OnEvent(event, function()
+        bite.updateTalents()
+        schedule()
+    end)
+end
+ns.OnEvent("UPDATE_SHAPESHIFT_FORM", function()
+    bite.updateStats()
+    schedule()
+end)
+ns.OnEvent("UNIT_ATTACK_POWER", function(_, unit)
+    if isUnit(unit) and unit == "player" then
+        bite.updateStats()
+        schedule()
+    end
+end)
+ns.OnEvent("PLAYER_REGEN_DISABLED", function()
+    if ns.IsEnabled(id) then bite.startFight() end
+end)
 ns.OnEvent("PLAYER_REGEN_ENABLED", function()
+    bite.finishFight()
     for root in pairs(deferredHides) do
         if not locked(root) then
             pcall(root.Hide, root)
@@ -413,11 +438,12 @@ ns.OnEvent("PLAYER_REGEN_ENABLED", function()
     schedule()
 end)
 ns.OnEvent("UNIT_AURA", function(_, unit) sync(unit) end)
-ns.OnEvent("UNIT_SPELLCAST_SENT", function(_, unit, name, guid)
-    if isUnit(unit) and unit == "player" and ns.IsEnabled(id) then dots.sent(name, guid) end
+ns.OnEvent("UNIT_SPELLCAST_SENT", function(_, unit, name, guid, spell)
+    if isUnit(unit) and unit == "player" and ns.IsEnabled(id) then dots.sent(name, guid, spell) end
 end)
 ns.OnEvent("UNIT_SPELLCAST_SUCCEEDED", function(_, unit, guid, spell)
     if not isUnit(unit) or unit ~= "player" or not ns.IsEnabled(id) then return end
+    bite.succeeded(guid, spell)
     dots.cast(guid, spell)
     schedule()
 end)

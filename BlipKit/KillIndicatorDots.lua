@@ -22,6 +22,7 @@ local names = { ["Bane of Agony"] = spells[980], ["Bane of Doom"] = spells[603] 
 for _, spell in pairs(spells) do names[spell.name] = spell end
 local schools = { Holy = 2, Fire = 4, Nature = 8, Frost = 16, Shadow = 32, Arcane = 64, Frostfire = 20 }
 local targets, casts, recentHits = {}, {}, {}
+local pounceBleeds = { [9007] = true, [9824] = true, [9826] = true }
 
 local function isSecret(value)
     return not ns.CanAccess(value)
@@ -184,13 +185,14 @@ local function castTarget(name)
     end
 end
 
-function Dots.sent(name, castGUID)
+function Dots.sent(name, castGUID, spell)
     if isSecret(castGUID) or not castGUID then return end
     if isSecret(name) then name = nil end
     local key, unit = castTarget(name)
     if unit and not read(UnitCanAttack, "player", unit) then key = nil end
     local points = number(read(UnitPower, "player", 4))
     casts[castGUID] = { key = key, unit = unit, points = points and points > 0 and points or nil, time = GetTime() }
+    if key and key == unitKey("target") then ns.KillIndicatorBite.sent(castGUID, spell, "target") end
 end
 
 function Dots.cast(castGUID, id)
@@ -289,6 +291,20 @@ function Dots.total(unit, now)
         end
     end
     return math.floor(total + 0.5)
+end
+
+function Dots.hasBleed(unit, now)
+    local key = unitKey(unit)
+    for spell, dot in pairs(key and targets[key] or {}) do
+        if (spell == spells[1822] or spell == spells[1079] or spell == spells[33745]) and now < dot.expires
+            and (not dot.pending or dot.confirmed) then
+            return true
+        end
+    end
+    for _, aura in ipairs(playerAuras(unit) or {}) do
+        if pounceBleeds[aura.spellId] and (number(aura.expirationTime) or 0) > now then return true end
+    end
+    return false
 end
 
 function Dots.nextUpdate(now)
