@@ -3,7 +3,7 @@ local settings, bar, menu, shield, active, dragging, loggedIn
 local slots, choices, queued = {}, {}, {}
 local bagNames = { "Backpack", "Bag_1", "Bag_2", "Bag_3", "Bag_4", "ReagentBag" }
 local defaults = { point = "CENTER", x = 0, y = -150, locked = false, vertical = true, shown = true }
-local size, gap, padding, columns = 36, 4, 4, 6
+local size, gap, columns = 36, 4, 6
 
 local function visible()
     return ns.IsEnabled("trinkets") and settings.shown
@@ -128,12 +128,6 @@ local function leave(button)
     end)
 end
 
-local function blackBackground(frame, alpha)
-    local background = frame:CreateTexture(nil, "BACKGROUND")
-    background:SetAllPoints()
-    background:SetColorTexture(0, 0, 0, alpha)
-end
-
 local function croppedIcon(frame, layer)
     local icon = frame:CreateTexture(nil, layer)
     icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
@@ -148,7 +142,9 @@ end
 local function makeButton(parent, template)
     local button = CreateFrame("Button", nil, parent, template)
     button:SetSize(size, size)
-    blackBackground(button, 1)
+    local border = button:CreateTexture(nil, "BACKGROUND")
+    border:SetAllPoints()
+    border:SetColorTexture(0, 0, 0, 1)
     button.icon = croppedIcon(button, "ARTWORK")
     inset(button.icon, button)
     local highlight = button:CreateTexture(nil, "HIGHLIGHT")
@@ -193,8 +189,8 @@ local function refreshMenu()
         if button.entry then hideTooltip(button) end
         button.entry = entry
         button.icon:SetTexture(entry.icon)
-        button:SetPoint("TOPLEFT", menu, "TOPLEFT", padding + (i - 1) % columns * (size + gap),
-            -padding - math.floor((i - 1) / columns) * (size + gap))
+        button:SetPoint("TOPLEFT", menu, "TOPLEFT", (i - 1) % columns * (size + gap),
+            -math.floor((i - 1) / columns) * (size + gap))
         button:Show()
     end
     for i = #entries + 1, #choices do
@@ -204,8 +200,8 @@ local function refreshMenu()
         button:Hide()
     end
     menu.empty:SetShown(#entries == 0)
-    menu:SetSize(#entries == 0 and 108 or padding * 2 - gap + math.min(#entries, columns) * (size + gap),
-        padding * 2 - gap + math.max(1, math.ceil(#entries / columns)) * (size + gap))
+    menu:SetSize(#entries == 0 and 108 or math.min(#entries, columns) * (size + gap) - gap,
+        math.max(1, math.ceil(#entries / columns)) * (size + gap) - gap)
     refreshCooldowns()
 end
 
@@ -248,8 +244,8 @@ local function layout()
     slots[2]:ClearAllPoints()
     slots[2]:SetPoint("TOPLEFT", slots[1], "TOPLEFT", settings.vertical and 0 or size + gap,
         settings.vertical and -(size + gap) or 0)
-    local short, long = size + padding * 2, size * 2 + gap + padding * 2
-    bar:SetSize(settings.vertical and short or long, settings.vertical and long or short)
+    local long = size * 2 + gap
+    bar:SetSize(settings.vertical and size or long, settings.vertical and long or size)
 end
 
 local function stopDrag()
@@ -273,7 +269,6 @@ local function makeBar()
     bar = CreateFrame("Frame", nil, UIParent)
     bar:SetMovable(true)
     bar:SetClampedToScreen(true)
-    blackBackground(bar, 0.92)
     shield = CreateFrame("Frame", nil, UIParent)
     shield:SetAllPoints(bar)
     shield:SetFrameStrata("HIGH")
@@ -283,7 +278,6 @@ local function makeBar()
     menu = CreateFrame("Frame", nil, UIParent)
     menu:SetFrameStrata("DIALOG")
     menu:SetClampedToScreen(true)
-    blackBackground(menu, 0.92)
     menu:EnableMouse(true)
     menu:SetScript("OnLeave", leave)
     menu.empty = menu:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
@@ -337,7 +331,7 @@ local function makeBar()
             end
         end)
     end
-    slots[1]:SetPoint("TOPLEFT", bar, "TOPLEFT", padding, -padding)
+    slots[1]:SetPoint("TOPLEFT", bar, "TOPLEFT", 0, 0)
     layout()
 end
 
