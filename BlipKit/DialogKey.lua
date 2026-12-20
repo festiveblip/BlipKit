@@ -1,6 +1,9 @@
 local _, ns = ...
 local settings, keyboard
 local popups = {}
+local labels = setmetatable({}, { __mode = "k" })
+local hookedFrames = setmetatable({}, { __mode = "k" })
+local gossipScrollBox
 local help = "dialogkey [key <key|off> | numberkeys]"
 
 local function visible(frame)
@@ -27,16 +30,24 @@ local function gossipOption(api, option, index)
     end
 end
 
-local function gossip(index)
-    local count = 0
+local function legacyGossipButtons()
+    local buttons = {}
     for i = 1, _G.NUMGOSSIPBUTTONS or 32 do
         local button = _G["GossipTitleButton" .. i]
-        if visible(button) then
-            count = count + 1
-            if index == count or not index and button.type == "Gossip" then return click(button) end
-        end
+        if visible(button) then buttons[#buttons + 1] = button end
     end
-    if count > 0 then return end
+    return buttons
+end
+
+local function gossip(index)
+    local buttons = legacyGossipButtons()
+    if #buttons > 0 then
+        if index then return click(buttons[index]) end
+        for _, button in ipairs(buttons) do
+            if button.type == "Gossip" then return click(button) end
+        end
+        return
+    end
 
     local api = _G.C_GossipInfo
     if not api then return end
@@ -69,20 +80,155 @@ local function reward(index)
     if button and button.type == "choice" then return click(button) end
 end
 
-local function greeting(panel, index)
+local function greetingButtons(panel)
+    local buttons = {}
     local pool = panel.titleButtonPool
     if pool then
-        local buttons = {}
         for button in pool:EnumerateActive() do
             local top = visible(button) and button:GetTop()
-            if top then buttons[#buttons + 1] = { button = button, top = top } end
+            if top then buttons[#buttons + 1] = button end
         end
         if #buttons > 0 then
-            table.sort(buttons, function(a, b) return a.top > b.top end)
-            return click(buttons[index] and buttons[index].button)
+            table.sort(buttons, function(a, b) return a:GetTop() > b:GetTop() end)
+            return buttons
         end
     end
-    return click(_G["QuestTitleButton" .. index])
+    for i = 1, 9 do
+        local button = _G["QuestTitleButton" .. i]
+        if visible(button) then buttons[i] = button end
+    end
+    return buttons
+end
+
+local function numberPrefix(index)
+    if index and index >= 1 and index <= 9 and settings and settings.numberKeys
+        and ns.IsEnabled("dialogkey") and tostring(index) ~= settings.key then
+        return index .. ". "
+    end
+end
+
+local function textRegion(button)
+    return button.GetFontString and button:GetFontString() or button
+end
+
+local function resize(button, region)
+    if button.Resize then
+        button:Resize()
+    elseif button.SetHeight then
+        local height = region.GetStringHeight and region:GetStringHeight()
+            or button.GetTextHeight and button:GetTextHeight()
+            or region.GetHeight and region:GetHeight()
+        if height then
+            local icon = button.Icon
+            button:SetHeight(math.max(height + 2, icon and icon:GetHeight() or 0))
+        end
+    end
+end
+
+local function uncolored(text)
+    return (text:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", ""))
+end
+
+local function label(button, index, measuring)
+    local prefix = numberPrefix(index)
+    if not prefix and (measuring or not labels[button]) then return end
+    local region = textRegion(button)
+    local text = region.GetText and region:GetText()
+    if not text or text == "" or not region.SetText then return end
+    local base = text
+    local previous = not measuring and labels[button]
+    if previous and text:sub(1, #previous.prefix) == previous.prefix
+        and (text == previous.text or uncolored(text) == uncolored(previous.text)) then
+        base = text:sub(#previous.prefix + 1)
+    end
+    local updated = prefix and prefix .. base or base
+    if not measuring then labels[button] = prefix and { prefix = prefix, text = updated } or nil end
+    if text ~= updated then
+        region:SetText(updated)
+        resize(button, region)
+    end
+end
+
+local function modernLabel(button, data)
+    if data and data.index then label(button, data.index) end
+end
+
+local function refreshGossipLabels()
+    if not visible(_G.GossipFrame) then return end
+    local buttons = legacyGossipButtons()
+    if #buttons > 0 then
+        for index, button in ipairs(buttons) do label(button, index) end
+    elseif gossipScrollBox and gossipScrollBox.ForEachFrame then
+        gossipScrollBox:ForEachFrame(modernLabel)
+    end
+end
+
+local function refreshGreetingLabels()
+    local panel = _G.QuestFrameGreetingPanel
+    if visible(panel) then
+        for index, button in pairs(greetingButtons(panel)) do label(button, index) end
+    end
+end
+
+local function refreshLabels()
+    refreshGossipLabels()
+    refreshGreetingLabels()
+end
+
+local function updateLabels()
+    for button in pairs(labels) do label(button) end
+    refreshLabels()
+    local scroll = gossipScrollBox
+    if visible(_G.GossipFrame) and scroll and scroll.Rebuild and scroll.HasDataProvider and scroll:HasDataProvider() then
+        scroll:Rebuild(true)
+    end
+end
+
+local function hookGossipScroll(frame)
+    local panel = frame and frame.GreetingPanel
+    local scroll = panel and panel.ScrollBox
+    if not scroll or scroll == gossipScrollBox then return end
+    gossipScrollBox = scroll
+    local events = _G.ScrollBoxListMixin and _G.ScrollBoxListMixin.Event
+    if events and events.OnInitializedFrame and scroll.RegisterCallback then
+        scroll:RegisterCallback(events.OnInitializedFrame, function(_, button, data)
+            modernLabel(button, data)
+        end, scroll)
+    end
+    local view = scroll.GetView and scroll:GetView()
+    local measure = view and view.GetElementExtentCalculator and view:GetElementExtentCalculator()
+    if measure then
+        view:SetElementExtentCalculator(function(index, data)
+            local height = measure(index, data)
+            local row = data.titleOptionButton or data.availableQuestButton or data.activeQuestButton
+            if row and numberPrefix(data.index) then
+                label(row, data.index, true)
+                return row:GetHeight()
+            end
+            return height
+        end)
+    end
+end
+
+local function hookLabelFrame(frame, refresh)
+    if not frame or hookedFrames[frame] then return end
+    hookedFrames[frame] = true
+    frame:HookScript("OnShow", refresh)
+    if frame.Update then hooksecurefunc(frame, "Update", refresh) end
+end
+
+local function hookLabelFrames()
+    hookLabelFrame(_G.GossipFrame, refreshGossipLabels)
+    hookLabelFrame(_G.QuestFrameGreetingPanel, refreshGreetingLabels)
+    hookGossipScroll(_G.GossipFrame)
+end
+
+local function hookLabels()
+    hookLabelFrames()
+    if _G.GossipFrameUpdate then hooksecurefunc("GossipFrameUpdate", refreshGossipLabels) end
+    if _G.QuestFrameGreetingPanel_OnShow then
+        hooksecurefunc("QuestFrameGreetingPanel_OnShow", refreshGreetingLabels)
+    end
 end
 
 local function popupAction(entry)
@@ -106,7 +252,7 @@ local function action(index)
         if index then
             if visible(_G.QuestFrameRewardPanel) then return reward(index) end
             local panel = _G.QuestFrameGreetingPanel
-            if visible(panel) then return greeting(panel, index) end
+            if visible(panel) then return click(greetingButtons(panel)[index]) end
         else
             for _, name in ipairs({ "QuestFrameAcceptButton", "QuestFrameCompleteButton", "QuestFrameCompleteQuestButton" }) do
                 local run, button = click(_G[name])
@@ -180,6 +326,7 @@ local function command(args)
         return
     end
     updateKeyboard()
+    updateLabels()
     print(("DialogKey: primary key %s; number keys %s."):format(settings.key or "off",
         settings.numberKeys and "on" or "off"))
 end
@@ -196,10 +343,15 @@ ns.RegisterModule("dialogkey", {
         keyboard:EnableKeyboard(true)
         keyboard:SetScript("OnKeyDown", keyDown)
         hookPopups()
+        hookLabels()
         updateKeyboard()
     end,
-    setEnabled = updateKeyboard,
+    setEnabled = function()
+        updateKeyboard()
+        updateLabels()
+    end,
 })
 
 ns.OnEvent("PLAYER_REGEN_DISABLED", updateKeyboard)
 ns.OnEvent("PLAYER_REGEN_ENABLED", updateKeyboard)
+ns.OnEvent("PLAYER_LOGIN", hookLabelFrames)

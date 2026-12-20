@@ -257,6 +257,27 @@ local function staticPopup()
     }
 end
 StaticPopup1, StaticPopup4 = staticPopup(), staticPopup()
+GossipFrame, QuestFrameGreetingPanel = staticPopup(), staticPopup()
+GossipFrameUpdate, QuestFrameGreetingPanel_OnShow = function() end, function() end
+do
+    local gossipView = {}
+    function gossipView:GetElementExtentCalculator() return self.measure end
+    function gossipView:SetElementExtentCalculator(measure) self.measure = measure end
+    function gossipView.measure(_, data)
+        local row = data.titleOptionButton
+        row:GetFontString():SetText(data.text)
+        row:Resize()
+        return row:GetHeight()
+    end
+    local gossipScroll = { rows = {} }
+    function gossipScroll:GetView() return gossipView end
+    function gossipScroll:RegisterCallback(event, callback, owner) self[event], self.owner = callback, owner end
+    function gossipScroll:ForEachFrame(callback)
+        for _, row in ipairs(self.rows) do callback(row.button, row.data) end
+    end
+    ScrollBoxListMixin = { Event = { OnInitializedFrame = "Initialize" } }
+    GossipFrame.GreetingPanel = { ScrollBox = gossipScroll }
+end
 GetInventorySlotInfo = function(name) return name == "Trinket0Slot" and 13 or 14 end
 GetInventoryItemCooldown = function() return 0, 0, 0 end
 GetInventoryItemTexture = function() end
@@ -456,6 +477,13 @@ do
     local lastAction
     local function dialogButton(name, parent, kind, id)
         local frame = { shown = true, enabled = true, type = kind }
+        local region = { text = name }
+        function region:GetText() return self.text end
+        function region:SetText(text) self.text = text end
+        function region:GetStringHeight() return #self.text > 10 and 24 or 12 end
+        function frame:GetFontString() return region end
+        function frame:GetHeight() return self.height end
+        function frame:SetHeight(height) self.height = height end
         function frame:IsVisible() return self.shown and (not parent or parent:IsVisible()) end
         function frame:IsEnabled() return self.enabled end
         function frame:IsProtected() return self.protected end
@@ -463,6 +491,7 @@ do
         function frame:Click() lastAction = name end
         return frame
     end
+    local function optionText(button) return button:GetFontString():GetText() end
     local function key(name, expected)
         lastAction = nil
         if keyboard.shown then
@@ -574,9 +603,11 @@ do
     choices = 1
     key("1")
     QuestFrameRewardPanel.shown, QuestFrameCompleteQuestButton.shown = false, false
-    QuestFrameGreetingPanel = dialogButton("greeting", QuestFrame)
+    QuestFrameGreetingPanel.shown = true
     QuestTitleButton1 = dialogButton("active", QuestFrameGreetingPanel)
     QuestTitleButton2 = dialogButton("available", QuestFrameGreetingPanel)
+    QuestFrameGreetingPanel:GetScript("OnShow")(QuestFrameGreetingPanel)
+    assert(optionText(QuestTitleButton1) == "1. active" and optionText(QuestTitleButton2) == "2. available")
     key("2", "available")
 
     local upper, lower = QuestTitleButton1, QuestTitleButton2
@@ -595,17 +626,25 @@ do
             end
         end,
     }
+    upper:GetFontString():SetText("A new quest")
+    QuestFrameGreetingPanel_OnShow(QuestFrameGreetingPanel)
+    assert(optionText(upper) == "1. A new quest" and upper.height == 26)
+    assert(optionText(lower) == "2. available" and optionText(hidden) == "hidden")
     key("1", "active")
     key("2", "available")
     key("3")
 
-    QuestFrame.shown = false
-    GossipFrame = dialogButton("gossip")
+    QuestFrame.shown, QuestFrameGreetingPanel.shown = false, false
+    GossipFrame.shown = true
     GossipTitleButton1 = dialogButton("available", GossipFrame, "Available")
     GossipTitleButton2 = dialogButton("spacer", GossipFrame)
     GossipTitleButton2.shown = false
     GossipTitleButton3 = dialogButton("option1", GossipFrame, "Gossip")
     GossipTitleButton4 = dialogButton("option2", GossipFrame, "Gossip")
+    GossipFrame:GetScript("OnShow")(GossipFrame)
+    GossipFrameUpdate()
+    assert(optionText(GossipTitleButton1) == "1. available" and optionText(GossipTitleButton2) == "spacer")
+    assert(optionText(GossipTitleButton3) == "2. option1" and optionText(GossipTitleButton4) == "3. option2")
     key("SPACE", "option1")
     key("1", "available")
     key("2", "option1")
@@ -628,8 +667,35 @@ do
     key("3", "option37")
     key("4", "option index7")
 
+    local modernAvailable = dialogButton("Available17", GossipFrame)
+    local modernOption = dialogButton("|cff000000Merchant|r", GossipFrame)
+    local measurementRow = dialogButton("measurement", GossipFrame)
+    local gossipScroll = GossipFrame.GreetingPanel.ScrollBox
+    local gossipView = gossipScroll:GetView()
+    function measurementRow:Resize() self:SetHeight(self:GetFontString():GetStringHeight() + 2) end
+    local optionData = { index = 3, text = "Shop", titleOptionButton = measurementRow }
+    gossipScroll.rows = { { button = modernAvailable, data = { index = 1 } }, { button = modernOption, data = optionData } }
+    GossipFrame:GetScript("OnShow")(GossipFrame)
+    assert(optionText(modernAvailable) == "1. Available17")
+    modernOption:GetFontString():SetText("3. |cffffffffMerchant|r")
+    gossipScroll.Initialize(gossipScroll.owner, modernOption, optionData)
+    assert(optionText(modernOption) == "3. |cffffffffMerchant|r")
+    assert(gossipView.measure(6, optionData) == 14 and optionText(measurementRow) == "3. Shop")
+    optionData.text = "Open bank"
+    assert(gossipView.measure(6, optionData) == 26 and optionText(measurementRow) == "3. Open bank")
+    modernOption:GetFontString():SetText("Open bank")
+    gossipScroll.Initialize(gossipScroll.owner, modernOption, { index = 4 })
+    assert(optionText(modernOption) == "4. Open bank")
+    gossipScroll.rows[2].data = { index = 4 }
+    SlashCmdList.BLIPKIT("dialogkey key 4")
+    assert(optionText(modernOption) == "Open bank")
+    key("4", "option37")
     SlashCmdList.BLIPKIT("dialogkey key f8")
+    assert(optionText(modernOption) == "4. Open bank")
     SlashCmdList.BLIPKIT("dialogkey numberkeys")
+    assert(optionText(modernOption) == "Open bank" and optionText(modernAvailable) == "Available17")
+    assert(optionText(upper) == "A new quest")
+    assert(gossipView.measure(6, optionData) == 14 and optionText(measurementRow) == "Open bank")
     assert(BlipKitDB.modules.dialogkey.key == "F8" and not BlipKitDB.modules.dialogkey.numberKeys)
     key("SPACE")
     key("1")
@@ -650,6 +716,11 @@ do
     assert(not keyboard.shown and BlipKitDB.modules.dialogkey.key == false)
     SlashCmdList.BLIPKIT("dialogkey numberkeys")
     key("1", "available17")
+    assert(optionText(modernAvailable) == "1. Available17")
+    SlashCmdList.BLIPKIT("disable dialogkey")
+    assert(optionText(modernAvailable) == "Available17")
+    SlashCmdList.BLIPKIT("enable dialogkey")
+    assert(optionText(modernAvailable) == "1. Available17")
     SlashCmdList.BLIPKIT("dialogkey key space")
     QuestFrame, QuestFrameAcceptButton, QuestFrameCompleteButton, QuestFrameCompleteQuestButton = nil, nil, nil, nil
     QuestFrameRewardPanel, QuestFrameGreetingPanel, QuestTitleButton1, QuestTitleButton2 = nil, nil, nil, nil

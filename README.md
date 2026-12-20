@@ -10,7 +10,7 @@ In WoWUp, choose **Install from URL** and enter `https://github.com/festiveblip/
 
 Open **BlipKit Settings** with `/bk` or `/blip`, by left-clicking the **BK** minimap button, or from **Options → AddOns → BlipKit**. If you use a minimap button collector such as EllesmereUI's, look for **BK** in its button group. From settings you can enable modules, change their options, open the Dungeon Browser, and use tools like marker refresh and item diagnostics. Drag the button around the map to reposition it when it's not in a collector; hide or reset it from **General**.
 
-**New in 1.3.1:** Proc Alerts displays glowing spell-activation arcs instead of buff icons. Confirmed procs still glow when combat restrictions hide their details; countdowns appear when the expiration time is readable.
+**New in 1.3.2:** DialogKey shows the number key next to each selectable NPC gossip and quest greeting choice.
 
 **New in 1.3.0:** Combat Text shows likely misses, resists, and immunities and estimates how many visible enemies each Hurricane tick hits.
 
@@ -76,7 +76,7 @@ Inspired by [Forever Loot Sparkles](https://github.com/svengabr/ForeverLootSpark
 
 ## DialogKey
 
-Press Space to use the primary button on a quest or confirmation dialog, or to choose the first gossip option. Press 1–9 to choose an NPC dialog entry or to select a quest reward without turning in the quest. DialogKey leaves keys alone while typing, in combat, or when the dialog has no usable action for that key.
+Press Space to use the primary button on a quest or confirmation dialog, or to choose the first gossip option. Press the number shown next to an NPC dialog choice to select it, or press 1–9 to select a quest reward without turning in the quest. DialogKey leaves keys alone while typing, in combat, or when the dialog has no usable action for that key.
 
 Use `/bk dialogkey` to see your settings, `/bk dialogkey key F8` to change the primary key (or `key off` to turn it off), and `/bk dialogkey numberkeys` to toggle numeric choices.
 
