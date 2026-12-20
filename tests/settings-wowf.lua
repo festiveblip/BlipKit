@@ -89,6 +89,22 @@ toggleKey:SetText("F9")
 toggleKey:GetScript("OnEnterPressed")(toggleKey)
 assert(GetBindingAction("F9") == "BLIPKIT_FISHING_TOGGLE")
 assert(GetBindingAction("F8") ~= "BLIPKIT_FISHING_TOGGLE")
+local gearSlots = assert(find(window, function(frame)
+    return frame:GetObjectType() == "EditBox" and frame:GetWidth() == 290
+end))
+local inventoryLink = GetInventoryItemLink
+GetInventoryItemLink = function(unit, slot)
+    if unit == "player" and slot == 16 then return "item:6256" end
+    return inventoryLink(unit, slot)
+end
+gearSlots:SetText("")
+gearSlots:GetScript("OnEnterPressed")(gearSlots)
+assert(modules.fishing.gear[16] == "item:6256", "Blank Enter should auto-detect gear")
+control(window, "Clear set"):Click()
+gearSlots:SetText("  ")
+control(window, "Save gear"):Click()
+GetInventoryItemLink = inventoryLink
+assert(modules.fishing.gear[16] == "item:6256", "Save gear should also auto-detect gear")
 
 control(window, "Trinket Menu"):Click()
 control(window, "Stack trinkets vertically"):Click()

@@ -83,14 +83,14 @@ local function editBox(parent)
     return input
 end
 
-local function entry(parent, title, y, width, apply, get)
+local function entry(parent, title, y, width, apply, get, allowEmpty)
     place(label(parent, title, "GameFontHighlightSmall", muted), parent, 0, y)
     local input = place(editBox(parent), parent, 0, y + 20)
     input:SetSize(width, 28)
     local function submit()
         local value = input:GetText():match("^%s*(.-)%s*$")
         input:ClearFocus()
-        if value ~= "" then apply(value) end
+        if allowEmpty or value ~= "" then apply(value) end
         if get then input:SetText(get() or "") end
     end
     input:SetScript("OnEnterPressed", submit)
@@ -320,16 +320,9 @@ local function addControls(id, page, settings, controls)
         binding("Cast / catch key (e.g. MOUSEWHEELDOWN)", 115, "key", function() return settings.actionKey end)
         binding("Toggle Fishing Mode key (e.g. F8)", 176, "togglekey",
             function() return GetBindingKey and GetBindingKey("BLIPKIT_FISHING_TOGGLE") end)
-        local slots, save = entry(controls, "Fishing gear slots (optional, e.g. head hands feet)", 237, 290,
-            function(value) ns.RunCommand("fishing save " .. value) end)
-        place(button(controls, "Save gear", 94, function()
-            if slots:GetText():match("^%s*$") then
-                slots:ClearFocus()
-                ns.RunCommand("fishing save")
-            else
-                save()
-            end
-        end), controls, 300, 257)
+        local _, save = entry(controls, "Fishing gear slots (optional, e.g. head hands feet)", 237, 290,
+            function(value) ns.RunCommand("fishing save " .. value) end, nil, true)
+        place(button(controls, "Save gear", 94, save), controls, 300, 257)
         place(button(controls, "Clear set", 90, run("fishing clear")), controls, 404, 257)
     end
 end
