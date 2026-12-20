@@ -341,17 +341,28 @@ local function event(name, ...)
     for _, callback in ipairs(batch) do callback() end
 end
 
-local function button(height)
-    local host = { icons = {}, GetWidth = function() return 32 end, GetHeight = function() return height or 32 end }
+local function button(height, width)
+    local host = { icons = {}, GetWidth = function() return width or 32 end, GetHeight = function() return height or 32 end }
     function host:CreateTexture()
         local icon = {}
         self.icons[#self.icons + 1] = icon
-        icon.ClearAllPoints, icon.SetColorTexture = function() end, function() end
+        icon.ClearAllPoints = function() end
+        icon.SetColorTexture = function(object, ...) object.backing = { ... } end
         icon.SetSize = function(object, size) object.size = size end
         icon.SetTexture = function(object, path) object.name = path:match("[^\\]+$") end
         icon.SetPoint = function(object, point, _, _, x, y) object.point, object.x, object.y = point, x, y end
         icon.SetShown = function(object, show) object.shown = show end
+        icon.Show = function(object) object.shown = true end
+        icon.Hide = function(object) object.shown = false end
         return icon
+    end
+    function host:CreateFontString()
+        local text = self:CreateTexture()
+        text.SetDrawLayer = function(object, layer, sublevel) object.layer, object.sublevel = layer, sublevel end
+        text.SetFont = function(object, _, size, flags) object.fontSize, object.flags = size, flags end
+        text.SetText = function(object, label) object.name = label end
+        text.SetTextColor = function(object, ...) object.color = { ... } end
+        return text
     end
     return { _textOverlay = host }, host.icons
 end
@@ -364,12 +375,13 @@ local function shown(icons)
     return table.concat(names, ",")
 end
 
-local druidIcons = "Spell_Nature_StarFall,Ability_Druid_CatForm,Ability_Racial_BearForm"
-local coin = "INV_Misc_Coin_01"
+local druidIcons = "M,C,B"
+local coin = "V"
 local stockButton, stockIcons = button()
 stockButton.GetWidth = stockButton._textOverlay.GetWidth
 stockButton.GetHeight = stockButton._textOverlay.GetHeight
 stockButton.CreateTexture = function(self, ...) return self._textOverlay:CreateTexture(...) end
+stockButton.CreateFontString = function(self, ...) return self._textOverlay:CreateFontString(...) end
 stockButton.GetBagID = function() return 0 end
 stockButton.GetID = function() return 1 end
 ContainerFrameCombinedBags = {
@@ -444,9 +456,21 @@ assert(shown(bagIcons) == druidIcons .. "," .. coin, "bag winner and vendor mark
 assert(bagIcons[1].point == "BOTTOM" and bagIcons[3].point == "BOTTOM" and bagIcons[5].point == "BOTTOM"
     and bagIcons[1].x < bagIcons[3].x and bagIcons[3].x < bagIcons[5].x and bagIcons[7].point == "TOPRIGHT",
     "Ellesmere winner avoids the item level and leaves the vendor marker visible")
+do
+    local colors = {}
+    for i = 2, #bagIcons, 2 do
+        local label, backing = bagIcons[i], bagIcons[i - 1]
+        assert(label.flags == "THICKOUTLINE" and label.layer == "OVERLAY" and label.sublevel == 7)
+        assert(math.min(table.unpack(label.color)) >= 0.39 and math.max(table.unpack(backing.backing, 1, 3)) < 0.1)
+        local color = table.concat(label.color, ",")
+        assert(not colors[color], "each displayed badge has its own color")
+        colors[color] = true
+    end
+    assert(bagIcons[3].x - bagIcons[1].x > bagIcons[1].size and bagIcons[5].x - bagIcons[3].x > bagIcons[3].size)
+end
 ContainerFrameCombinedBags:UpdateItems()
 assert(shown(stockIcons) == coin .. "," .. druidIcons, "stock bag post-hook paints the same winner")
-assert(stockIcons[1].point == "TOPRIGHT" and stockIcons[2].point == "BOTTOM", "stock markers stay separated")
+assert(stockIcons[1].point == "TOPRIGHT" and stockIcons[3].point == "BOTTOM", "stock markers stay separated")
 
 SlashCmdList.BLIPKIT("disable gear")
 event("BAG_UPDATE_DELAYED")
@@ -730,8 +754,27 @@ do
 end
 
 playerBank = true
-event("BANKFRAME_OPENED")
-assert(shown(bagIcons) == coin and not bagIcons[1].shown, "bank item outranks bag")
+do
+    local stockBankButton = select(1, button())._textOverlay
+    local stockBankSlot = 1
+    function stockBankButton:GetBankTabID() return 6 end
+    function stockBankButton:GetContainerSlotID() return stockBankSlot end
+    local panel = {
+        EnumerateValidItems = function() return pairs({ [stockBankButton] = true }) end,
+        IsVisible = function() return playerBank end,
+        GenerateItemSlotsForSelectedTab = function() end,
+        RefreshAllItemsForSelectedTab = function() end,
+    }
+    BankFrame = { BankPanel = panel }
+    event("BANKFRAME_OPENED")
+    assert(shown(bagIcons) == coin and not bagIcons[1].shown, "bank item outranks bag")
+    panel:GenerateItemSlotsForSelectedTab()
+    assert(shown(stockBankButton.icons) == coin .. "," .. druidIcons, "stock bank uses the selected tab and container slot")
+    stockBankSlot = 2
+    panel:RefreshAllItemsForSelectedTab()
+    assert(shown(stockBankButton.icons) == "", "stock bank refresh clears a recycled empty slot")
+    BankFrame = nil
+end
 local bankButton, bankIcons = button(20)
 overlay(bankButton, { bag = 6, slot = 1, info = C_Container.GetContainerItemInfo(6, 1) })
 assert(shown(bankIcons) == druidIcons .. "," .. coin, "bank winner")
@@ -750,7 +793,7 @@ playerBank = false
 event("BANKFRAME_CLOSED")
 assert(BlipKitDB.modules.gear.bank[6][1] == "item:900003" and not bagIcons[1].shown)
 overlay(bankButton, { bag = 0, slot = 2, info = C_Container.GetContainerItemInfo(0, 2) })
-assert(shown(bankIcons) == "Spell_Nature_StarFall," .. coin and bankIcons[1].x == 0
+assert(shown(bankIcons) == "M," .. coin and bankIcons[1].x == 0
     and not bankIcons[3].shown and not bankIcons[5].shown, "reused button shows only the Balance badge")
 overlay(bankButton, { bag = 6, slot = 1 })
 assert(shown(bankIcons) == "" and not bankIcons[1].shown, "empty reused bank button")
@@ -765,6 +808,19 @@ local function surface()
     host.IsShown = function() return true end
     host.GetID = function() return 1 end
     return host, icons
+end
+
+do
+    local item, icons = surface()
+    local original = ns.GearUpgrades.Specs
+    local specs = { "Arcane", "Affliction" }
+    ns.GearUpgrades.Specs = function() return specs end
+    ns.PaintAcquisition(item, "item:900005")
+    assert(shown(icons) == "A,F", "other specs get distinct single letters even with the same initial")
+    specs = { "Affliction", "Arcane" }
+    ns.PaintAcquisition(item, "item:900005")
+    assert(shown(icons) == "F,A", "fallback letters follow the spec, not the badge slot")
+    ns.GearUpgrades.Specs = original
 end
 
 local rollButton, rollIcons = surface()
@@ -829,7 +885,7 @@ do
     rollButton.GetWidth, rollButton.GetHeight = function() return secret end, function() return secret end
     GetLootRollItemInfo = function() return nil, nil, nil, nil, secret end
     showRoll(1)
-    assert(shown(rollIcons) == druidIcons and rollIcons[1].size == 5, "secret dimensions use fallback badge size")
+    assert(shown(rollIcons) == druidIcons and rollIcons[1].size == 9, "secret dimensions use fallback badge size")
     GameTooltip.GetOwner = function() return secret end
     GameTooltip.GetItem = function() return "Other item", rollLinks[2] end
     tipUpdate(GameTooltip)
@@ -911,7 +967,7 @@ bags[0][1] = slashers
 event("PLAYER_EQUIPMENT_CHANGED", 10)
 local slashersButton, slashersIcons = button()
 overlay(slashersButton, { bag = 0, slot = 1, info = C_Container.GetContainerItemInfo(0, 1) })
-local feralIcons = "Ability_Druid_CatForm,Ability_Racial_BearForm"
+local feralIcons = "C,B"
 assert(shown(slashersIcons) == feralIcons, "suffix in equipped tooltip beats Slashers for Balance only")
 GameTooltip.GetOwner = function() return slashersButton end
 GameTooltip.GetItem = function() return "Gargoyle Slashers", slashersLink end
@@ -940,8 +996,8 @@ event("PLAYER_EQUIPMENT_CHANGED", 13)
 local medallionButton, medallionIcons = button()
 overlay(medallionButton, { bag = 0, slot = 1, info = C_Container.GetContainerItemInfo(0, 1) })
 local medallionBadges = shown(medallionIcons)
-assert(not medallionBadges:find("Spell_Nature_StarFall", 1, true), "equipped trinkets beat Medallion for Balance")
-assert(medallionBadges:find("Ability_Racial_BearForm", 1, true), "Medallion still upgrades the Bear trinket pair")
+assert(not medallionBadges:find("M", 1, true), "equipped trinkets beat Medallion for Balance")
+assert(medallionBadges:find("B", 1, true), "Medallion still upgrades the Bear trinket pair")
 print("Mock runtime: Vilebranch Medallion does not upgrade the equipped Balance trinket pair")
 
 local scores = {
@@ -982,7 +1038,7 @@ gains[medallion][2] = -1.4
 scores[medallion][2] = 14
 changed()
 event("BAG_UPDATE_DELAYED")
-assert(shown(medallionIcons) == "Ability_Racial_BearForm", "a lower score drops Medallion out of Cat's best pair")
+assert(shown(medallionIcons) == "B", "a lower score drops Medallion out of Cat's best pair")
 print("Mock runtime: FLB verdict changes refresh badges")
 
 local talisman, collar, shoulders, clutch = 13177, 11755, 15441, 14503
@@ -1013,7 +1069,7 @@ event("BAG_UPDATE_DELAYED")
 overlay(neckButton, { bag = 0, slot = 1, info = C_Container.GetContainerItemInfo(0, 1), isBound = true })
 overlay(shoulderButton, { bag = 0, slot = 2, info = C_Container.GetContainerItemInfo(0, 2), isBound = true })
 assert(shown(neckIcons) == "", "equipped collar beats the talisman for Bear")
-assert(shown(shoulderIcons) == "Spell_Nature_StarFall", "suffix shoulders win only Balance")
+assert(shown(shoulderIcons) == "M", "suffix shoulders win only Balance")
 GameTooltip.GetOwner = function() return shoulderButton end
 GameTooltip.GetItem = function() return "Supreme Shoulders of Magic", "item:15441:0:0:0:0:0:-999:0:60" end
 tipUpdate(GameTooltip)
@@ -1026,7 +1082,7 @@ prospectiveGain[talisman][3] = -1.6
 GetInventoryItemLink = function(unit, slot) if slot ~= 2 then return inventory(unit, slot) end end
 event("BAG_UPDATE_DELAYED")
 assert(shown(neckIcons) == "", "equipped item without a link still blocks the neck comparison")
-assert(shown(shoulderIcons) == "Spell_Nature_StarFall", "unresolved neck does not block shoulders")
+assert(shown(shoulderIcons) == "M", "unresolved neck does not block shoulders")
 GetInventoryItemLink = inventory
 event("BAG_UPDATE_DELAYED")
 local log, rawPrint = {}, print
@@ -1042,7 +1098,7 @@ print("Mock runtime: collar and shoulders use one provider; tooltip and diagnost
 local cloak, thorn = 22269, 276337
 scores[cloak], scores[thorn] = { 0, 1, 0 }, { 0, 0, 0 }
 gains[slashers], gains[cloak], gains[thorn] = { -14.6, 0, 0 }, { -287, 0, -23.8 }, { -13.2, -12.7, -12.3 }
-local balance, catIcon, bearIcon = "Spell_Nature_StarFall", "Ability_Druid_CatForm", "Ability_Racial_BearForm"
+local balance, catIcon, bearIcon = "M", "C", "B"
 local cases = {
     { slashers, feralIcons }, { medallion, bearIcon }, { talisman, "" }, { shoulders, balance },
     { cloak, catIcon }, { thorn, "" }, { collar, "" },
@@ -1128,7 +1184,7 @@ assert(math.abs(dungeonGain() - 10.9) < 0.0001 and shown(rollIcons) == balance,
     "a ring upgrades only the weaker ring of the best owned pair")
 print("Mock runtime: Scholomance rings and loot compare with the best pair across worn gear, bags and cached bank")
 
-local deIcon, deItem, reagent = "INV_Enchant_Disenchant", 900005, 118
+local deIcon, deItem, reagent = "D", 900005, 118
 local qualityInfo, classInfo = C_Item.GetItemInfo, C_Item.GetItemInfoInstant
 Enum.ItemBind = { None = 0, OnAcquire = 1, OnEquip = 2 }
 local deBindType = Enum.ItemBind.OnAcquire
@@ -1202,7 +1258,7 @@ TSM_API = nil
 checkValue(deItem, false, "")
 print("Mock runtime: bound DE ignores AH, unbound DE requires AH, and spec badges suppress DE")
 
-local watch = "INV_Misc_PocketWatch_01"
+local watch = "E"
 local expiredCount, groupPath = 6, "Clearance"
 local first = { postCap = "5", maxExpires = "3", relationships = {}, ignorePlayer = {}, ignoreFactionrealm = {} }
 local second = { postCap = "5", maxExpires = "4", relationships = {}, ignorePlayer = {}, ignoreFactionrealm = {} }
@@ -1236,7 +1292,7 @@ TSM_API = {
     end,
 }
 checkValue(deItem, false, deIcon .. "," .. watch)
-local watchIcon = deIcons[#deIcons]
+local watchIcon = deIcons[#deIcons - 1]
 assert(watchIcon.point == "TOPRIGHT" and watchIcon.y < -deIcons[1].size)
 local expireBank, expireBankIcons = button(20)
 gains[deItem], destroy = { 0.05 }, 90
@@ -1245,7 +1301,9 @@ bags[6][1], playerBank = deItem, true
 event("BANKFRAME_OPENED")
 overlay(expireBank, { bag = 6, slot = 1, info = C_Container.GetContainerItemInfo(6, 1) })
 assert(shown(expireBankIcons) == balance .. "," .. coin .. "," .. watch)
-assert(expireBankIcons[1].size + expireBankIcons[3].size + expireBankIcons[4].size + 3 <= 20)
+assert(expireBankIcons[1].size + expireBankIcons[3].size + 3 <= 20)
+assert(expireBankIcons[3].y == expireBankIcons[5].y and expireBankIcons[3].x - expireBankIcons[5].x > expireBankIcons[5].size,
+    "short buttons fit expiration next to the vendor badge without overlapping")
 _G.TRADE_ENCHANT_SLOT = 7
 TradeFrame_UpdateTargetItem(1)
 assert(shown(tradeIcons):find(watch, 1, true), "incoming tradable items use the same expiration check")
@@ -1429,7 +1487,7 @@ local function flushRefresh()
     for _, callback in ipairs(batch) do callback() end
 end
 flushRefresh()
-assert(shown(headIcons) == "Spell_Nature_StarFall,Ability_Racial_BearForm" and headIcons[1].point == "TOP")
+assert(shown(headIcons) == "M,B" and headIcons[1].point == "TOP")
 assert(#inspectIcons == 0 and sheetHooks == 1, "only your paper doll is decorated")
 _G.EllesmereUIDB.charSheetItemLevelPos = "icontop"
 _G.EllesmereUI._refreshItemLevelVisibility()
@@ -1443,22 +1501,22 @@ prospectiveGain[900001] = { -1, -1, -1 }
 scores[900001] = { -1, -1, -1 }
 changed()
 flushRefresh()
-assert(shown(headIcons) == "INV_Enchant_Disenchant", "equipped non-winner follows bound disenchant rules")
+assert(shown(headIcons) == "D", "equipped non-winner follows bound disenchant rules")
 assert(headIcons[5].point == "BOTTOMRIGHT")
 prospectiveGain[900001][1] = 0
 scores[900001][1] = 1
 event("BAG_UPDATE_DELAYED")
-assert(shown(headIcons) == "Spell_Nature_StarFall")
+assert(shown(headIcons) == "M")
 prospectiveGain[900001][2] = 0
 scores[900001][2] = 1
 event("PLAYERBANKSLOTS_CHANGED")
-assert(shown(headIcons) == "Spell_Nature_StarFall,Ability_Druid_CatForm")
+assert(shown(headIcons) == "M,C")
 SlashCmdList.BLIPKIT("toggle")
 flushRefresh()
 assert(shown(headIcons) == "")
 SlashCmdList.BLIPKIT("toggle")
 flushRefresh()
-assert(shown(headIcons) == "Spell_Nature_StarFall,Ability_Druid_CatForm")
+assert(shown(headIcons) == "M,C")
 worn[1] = nil
 event("PLAYER_EQUIPMENT_CHANGED", 1)
 assert(shown(headIcons) == "" and #inspectIcons == 0)

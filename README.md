@@ -10,6 +10,8 @@ In WoWUp, choose **Install from URL** and enter `https://github.com/festiveblip/
 
 Open **BlipKit Settings** with `/bk` or `/blip`, by left-clicking the **BK** minimap button, or from **Options → AddOns → BlipKit**. If you use a minimap button collector such as EllesmereUI's, look for **BK** in its button group. From settings you can enable modules, change their options, open the Dungeon Browser, and use tools like marker refresh and item diagnostics. Drag the button around the map to reposition it when it's not in a collector; hide or reset it from **General**.
 
+**New in 1.3.3:** Item overlays use outlined, color-coded letter badges instead of tiny icons, including on Blizzard's bank buttons.
+
 **New in 1.3.2:** DialogKey shows the number key next to each selectable NPC gossip and quest greeting choice.
 
 **New in 1.3.0:** Combat Text shows likely misses, resists, and immunities and estimates how many visible enemies each Hurricane tick hits.
@@ -28,19 +30,19 @@ All modules are enabled by default. Run `/bk modules` to list the toggleable mod
 
 ## Markers
 
-- **Spec icons along the bottom:** a bag or bank item gets a Starfall icon for Balance, a Cat Form icon for Feral Cat, and a Bear Form icon for Feral Bear. Hover to see the matching specs. Forever Leveling BiS supplies the verdict when installed; otherwise, the addon compares equipped gear, bags, and cached bank itself. Gear Upgrades never equips, moves, or sells anything.
-- **Character sheet and Alt-hover:** hold Alt over a slot to see the same badges and TSM markers on its equipment alternatives. Equipped badges are at the top of the slot, or at the bottom if EllesmereUI puts item levels at the top. Equipped items can get the Disenchant icon, but never the coin or watch. Other players' Inspect slots are unchanged.
+- **Spec badges along the bottom:** **M** is Moonkin (Balance), **C** is Feral Cat, and **B** is Feral Bear. Hover to see the matching specs. Forever Leveling BiS supplies the verdict when installed; otherwise, the addon compares equipped gear, bags, and cached bank itself. Gear Upgrades never equips, moves, or sells anything.
+- **Character sheet and Alt-hover:** hold Alt over a slot to see the same badges on its equipment alternatives. Equipped spec badges are at the top of the slot, or at the bottom if EllesmereUI puts item levels at the top. Equipped items can get **D**, but never **V** or **E**. Other players' Inspect slots are unchanged.
 - **Best owned:** bag, bank, character-sheet, and Alt-hover badges identify one best owned setup per spec, not every item that beats what's equipped. Rings and trinkets can each have at most two winners.
 - **Item data:** disenchant markers update when delayed quality data arrives. Cosmetic gear, including Green Winter Hat, is excluded from upgrade scoring. Unresolved items do not cause repeated load requests and inventory refreshes.
-- **Coin, top right:** an unbound item has a positive TSM `DBMarket` at or below 110% of its positive `VendorSell` value. The tooltip explains the marker. No usable TSM prices means no coin; it is not a sale recommendation and does not flag high-value items.
-- **Disenchant icon, top right:** TSM's `Destroy` value must beat `VendorSell`. For unbound gear it must also beat a usable `DBMarket` value. Soulbound gear and bind-on-pickup rewards skip the AH comparison. The icon replaces the coin when both qualify, never appears with a spec badge, and shows the relevant values in the tooltip.
-- **Pocket watch, right side:** a known unbound item has met or exceeded the Max Expires limit for every enabled Auctioning operation assigned to its TSM group. Items without an explicit group use the Base Group's operations, just as they do in a TSM post scan. A zero limit means that operation can still post, so there is no watch. Hover for the count and highest applicable limit. The watch can appear alongside the coin or Disenchant icon.
+- **V — Vendor:** an unbound item has a positive TSM `DBMarket` at or below 110% of its positive `VendorSell` value. The tooltip explains the badge. No usable TSM prices means no badge; it is not a sale recommendation and does not flag high-value items.
+- **D — Disenchant:** TSM's `Destroy` value must beat `VendorSell`. For unbound gear it must also beat a usable `DBMarket` value. Soulbound gear and bind-on-pickup rewards skip the AH comparison. **D** replaces **V** when both qualify, never appears with a spec badge, and shows the relevant values in the tooltip.
+- **E — Expired:** a known unbound item has met or exceeded the Max Expires limit for every enabled Auctioning operation assigned to its TSM group. Items without an explicit group use the Base Group's operations, just as they do in a TSM post scan. A zero limit means that operation can still post, so there is no badge. Hover for the count and highest applicable limit. **E** can appear alongside **V** or **D**.
 
-The bag/bank overlay uses the EllesmereUI v10.1.4 painter API (suite or standalone). With no Ellesmere bag painter, the addon falls back to Blizzard's standard **bag** buttons; it does not paint the stock bank.
+The bag and bank overlays work on Blizzard's standard buttons and through the EllesmereUI v10.1.4 painter API (suite or standalone).
 
-The watch reads TSM's live `NumExpires` price source: expired **units** since the last recorded non-vendor sale, not cancelled auctions. TSM drops expiration records older than 180 days when it loads its ledger. TSM 4.15.13 has public item, group, profile and price APIs but no public operation API, so the watch reads the active group's operation settings from `TradeSkillMasterDB` without modifying them. A TSM update that changes this layout may hide the watch. After editing operations, use `/bk refresh` to update visible icons.
+**E** reads TSM's live `NumExpires` price source: expired **units** since the last recorded non-vendor sale, not cancelled auctions. TSM drops expiration records older than 180 days when it loads its ledger. TSM 4.15.13 has public item, group, profile and price APIs but no public operation API, so the badge reads the active group's operation settings from `TradeSkillMasterDB` without modifying them. A TSM update that changes this layout may hide the badge. After editing operations, use `/bk refresh` to update visible badges.
 
-Loot rolls, the loot window, merchants and buyback, quest item rewards, the first item shown on an inbox row, open-mail attachments, and incoming trade slots show specs for gear that would improve the comparison setup if acquired. Each offer is compared as a new copy. Unusable items are not marked as upgrades. Vendor coins on these panels are limited to loot known to remain unbound and incoming tradable items; the coin does not assess merchant or buyback prices.
+Loot rolls, the loot window, merchants and buyback, quest item rewards, the first item shown on an inbox row, open-mail attachments, and incoming trade slots show specs for gear that would improve the comparison setup if acquired. Each offer is compared as a new copy. Unusable items are not marked as upgrades. **V** on these panels is limited to loot known to remain unbound and incoming tradable items; it does not assess merchant or buyback prices.
 
 ## Dungeon Browser
 

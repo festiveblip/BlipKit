@@ -10,11 +10,6 @@ function TSM.Active()
     return ns.MarkersEnabled() and ns.IsEnabled("tsm")
 end
 
-TSM.icons = {
-    vendor = "Interface\\Icons\\INV_Misc_Coin_01",
-    disenchant = "Interface\\Icons\\INV_Enchant_Disenchant",
-}
-
 local function disenchantable(link)
     local id = itemID(link)
     if not id or isCosmetic(id) then return false end

@@ -2,7 +2,32 @@ local addonName, ns = ...
 local Items, Gear, TSM = ns.Items, ns.GearUpgrades, ns.TSMMarkers
 local itemString, itemKey, readable = Items.String, Items.Key, Items.Readable
 local slotKey, bagRecord, boundFlag = Items.SlotKey, Items.BagRecord, Items.BoundFlag
-local specIcons = ns.Scoring.icons
+local styles = {
+    Balance = { "M", 0.55, 0.83, 1 },
+    ["Feral Cat"] = { "C", 1, 0.76, 0.39 },
+    ["Feral Bear"] = { "B", 1, 0.57, 0.54 },
+    disenchant = { "D", 0.86, 0.66, 1 },
+    vendor = { "V", 0.61, 0.96, 0.55 },
+    expired = { "E", 1, 0.91, 0.51 },
+}
+local usedLetters = {}
+for _, style in pairs(styles) do usedLetters[style[1]] = true end
+
+local function specStyle(spec)
+    if styles[spec] then return styles[spec] end
+    local letters = spec:upper() .. "ABCDEFGHIJKLMNOPQRSTUVWXYZ"
+    for letter in letters:gmatch("[A-Z]") do
+        if not usedLetters[letter] then
+            usedLetters[letter] = true
+            styles[spec] = { letter, 0.88, 0.96, 1 }
+            return styles[spec]
+        end
+    end
+    return { "?", 0.88, 0.96, 1 }
+end
+
+for _, spec in ipairs(ns.Scoring.specs) do specStyle(spec) end
+
 local buttons = setmetatable({}, { __mode = "k" })
 local tooltipOwners = setmetatable({}, { __mode = "kv" })
 local stock = setmetatable({}, { __mode = "k" })
@@ -26,37 +51,50 @@ local function geometry(value, fallback)
     return fallback
 end
 
-local function paintSpecs(state, specs, point, y)
+local function paintBadge(host, badge, style, size, point, x, y)
+    if not style then
+        if badge then
+            badge.backing:Hide()
+            badge.text:Hide()
+        end
+        return badge
+    end
+    if not badge then
+        local backing = host:CreateTexture(nil, "OVERLAY", nil, 6)
+        backing:SetColorTexture(0.035, 0.045, 0.06, 0.94)
+        local text = host:CreateFontString(nil, "OVERLAY")
+        text:SetDrawLayer("OVERLAY", 7)
+        text:SetPoint("CENTER", backing, "CENTER")
+        badge = { backing = backing, text = text }
+    end
+    if badge.size ~= size then
+        badge.backing:SetSize(size, size)
+        badge.text:SetFont(_G.STANDARD_TEXT_FONT, size, "THICKOUTLINE")
+        badge.size = size
+    end
+    anchor(badge.backing, host, point, x, y)
+    badge.text:SetText(style[1])
+    badge.text:SetTextColor(style[2], style[3], style[4])
+    badge.backing:Show()
+    badge.text:Show()
+    return badge
+end
+
+local function paintSpecs(state, specs, point, y, width, height)
     local badges = state.badges
-    if not specs and not badges then return end
+    if not specs and not badges then return 0 end
     if not badges then
         badges = {}
         state.badges = badges
     end
     local count = specs and #specs or 0
-    if count > 0 then
-        local size = math.min(10, math.floor((geometry(state.host:GetWidth(), 0) - count - 1) / count))
-        if size < 3 then size = 5 end
-        for i, spec in ipairs(specs) do
-            local badge = badges[i]
-            if not badge then
-                local border = state.host:CreateTexture(nil, "OVERLAY", nil, 6)
-                local icon = state.host:CreateTexture(nil, "OVERLAY", nil, 7)
-                border:SetColorTexture(0.04, 0.04, 0.04, 1)
-                icon:SetPoint("TOPLEFT", border, "TOPLEFT", 1, -1)
-                icon:SetPoint("BOTTOMRIGHT", border, "BOTTOMRIGHT", -1, 1)
-                badge = { border = border, icon = icon }
-                badges[i] = badge
-            end
-            badge.border:SetSize(size, size)
-            anchor(badge.border, state.host, point, (i - (count + 1) / 2) * (size + 1), y)
-            badge.icon:SetTexture(specIcons[spec])
-        end
+    local size = count > 0 and math.max(1, math.min(13, math.floor((width - count - 1) / count),
+        math.floor((height - 3) / 2))) or 0
+    for i = 1, math.max(count, #badges) do
+        badges[i] = paintBadge(state.host, badges[i], i <= count and specStyle(specs[i]), size,
+            point, (i - (count + 1) / 2) * (size + 1), y)
     end
-    for i, badge in ipairs(badges) do
-        badge.border:SetShown(i <= count)
-        badge.icon:SetShown(i <= count)
-    end
+    return size
 end
 
 local function paint(state)
@@ -65,29 +103,27 @@ local function paint(state)
     local expired = TSM.Expiration(state)
     local itemLevel = state.equipped and _G.EllesmereUIDB
     local top = state.equipped and not (itemLevel and itemLevel.charSheetItemLevelPos == "icontop")
-    paintSpecs(state, specs, top and "TOP" or "BOTTOM", top and -1 or 1)
-    if value and not state.valueIcon then
-        state.valueIcon = state.host:CreateTexture(nil, "OVERLAY", nil, 7)
+    local width = geometry(state.host:GetWidth(), 32)
+    local height = geometry(state.host:GetHeight(), 32)
+    if width <= 0 then width = 32 end
+    if height <= 0 then height = 32 end
+    local specSize = paintSpecs(state, specs, top and "TOP" or "BOTTOM", top and -1 or 1, width, height)
+    local bottom = state.equipped and not top
+    local point, step = bottom and "BOTTOMRIGHT" or "TOPRIGHT", bottom and 1 or -1
+    local room = height - specSize - (specSize > 0 and 3 or 2)
+    local size = math.min(13, width - 2, room)
+    local sideBySide = false
+    if value and expired then
+        local vertical = math.floor((room - 1) / 2)
+        local horizontal = math.min(room, math.floor((width - 3) / 2))
+        sideBySide = vertical < size and horizontal > vertical
+        size = math.min(size, sideBySide and horizontal or vertical)
     end
-    local height = geometry(state.host:GetHeight(), 0)
-    local room = height > 0 and height - (specs and 12 or 2) or 27
-    local size = math.max(1, math.min(13, value and expired and math.floor((room - 1) / 2) or room))
-    if value then
-        local bottom = state.equipped and not top
-        anchor(state.valueIcon, state.host, bottom and "BOTTOMRIGHT" or "TOPRIGHT", -1, bottom and 1 or -1)
-        state.valueIcon:SetTexture(TSM.icons[value])
-        state.valueIcon:SetSize(size, size)
-    end
-    if state.valueIcon then state.valueIcon:SetShown(not not value) end
-    if expired then
-        if not state.expireIcon then
-            state.expireIcon = state.host:CreateTexture(nil, "OVERLAY", nil, 7)
-            state.expireIcon:SetTexture("Interface\\Icons\\INV_Misc_PocketWatch_01")
-        end
-        anchor(state.expireIcon, state.host, "TOPRIGHT", -1, value and -2 - size or -1)
-        state.expireIcon:SetSize(size, size)
-    end
-    if state.expireIcon then state.expireIcon:SetShown(not not expired) end
+    size = math.max(1, size)
+    state.valueBadge = paintBadge(state.host, state.valueBadge, value and styles[value], size, point, -1, step)
+    local offset = value and size + 1 or 0
+    state.expireBadge = paintBadge(state.host, state.expireBadge, expired and styles.expired, size, point,
+        sideBySide and -1 - offset or -1, sideBySide and step or step * (1 + offset))
 end
 
 function ns.PaintAcquisition(button, link, bound, owner, icon)
@@ -144,6 +180,15 @@ end
 local function stockPaint(container)
     for _, button in container:EnumerateValidItems() do
         local bag, slot = button:GetBagID(), button:GetID()
+        local link, bound, _, source = bagRecord(bag, slot)
+        render(button, button, bag, slot, link, bound, true, source)
+    end
+end
+
+local function stockBankPaint(panel)
+    if not panel:IsVisible() then return end
+    for button in panel:EnumerateValidItems() do
+        local bag, slot = button:GetBankTabID(), button:GetContainerSlotID()
         local link, bound, _, source = bagRecord(bag, slot)
         render(button, button, bag, slot, link, bound, true, source)
     end
@@ -214,6 +259,14 @@ local function installSurfaces(schedule)
     local containers = ContainerFrameContainer and ContainerFrameContainer.ContainerFrames
     for _, container in ipairs(containers or {}) do hook(container) end
     hook(ContainerFrameCombinedBags)
+    local bank = _G.BankFrame and _G.BankFrame.BankPanel
+    if bank and not stock[bank] and bank.EnumerateValidItems
+        and bank.GenerateItemSlotsForSelectedTab and bank.RefreshAllItemsForSelectedTab then
+        stock[bank] = true
+        hooksecurefunc(bank, "GenerateItemSlotsForSelectedTab", stockBankPaint)
+        hooksecurefunc(bank, "RefreshAllItemsForSelectedTab", stockBankPaint)
+        stockBankPaint(bank)
+    end
     local doll = _G.PaperDollFrame
     if doll and paperDoll ~= doll then
         paperDoll = doll
