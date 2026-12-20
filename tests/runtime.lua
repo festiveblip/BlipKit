@@ -347,6 +347,7 @@ ContainerFrameCombinedBags = {
 
 _G.ITEM_MOD_SPELL_DAMAGE_DONE_SHORT = "Spell Damage"
 _G.ITEM_MOD_SPELL_HEALING_DONE_SHORT = "Spell Healing"
+Minimap = { HookScript = function() end }
 for file in io.lines("BlipKit/BlipKit.toc") do
     if file:match("%.lua$") then assert(loadfile("BlipKit/" .. file:gsub("\\", "/")))("BlipKit", ns) end
 end
@@ -356,11 +357,14 @@ ns.RegisterModule("sample", {
     name = "Sample",
     init = function(settings) sampleSettings = settings end,
 })
-BlipKitDB = { modules = { sample = { enabled = false, option = 42 } } }
+BlipKitDB = { modules = { sample = { enabled = false, option = 42 } }, minimap = { hide = true, angle = -math.pi / 2 } }
 
 worn[1], bags[0][1], bags[6][1], bags[0][2] = 900001, 900002, 900003, 900004
 event("ADDON_LOADED", "BlipKit")
 event("PLAYER_LOGIN")
+assert(BlipKitDB.minimap.hide and BlipKitDB.minimap.minimapPos == 270 and BlipKitDB.minimap.angle == nil)
+local minimapIcons = LibStub("LibDBIcon-1.0")
+assert(minimapIcons:IsRegistered("BlipKit") and not minimapIcons:GetMinimapButton("BlipKit"))
 assert(SLASH_BLIPKIT1 == "/bk" and SLASH_BLIPKIT2 == "/blip")
 local openSettings, settingsOpens = ns.OpenSettings, 0
 ns.OpenSettings = function() settingsOpens = settingsOpens + 1 end

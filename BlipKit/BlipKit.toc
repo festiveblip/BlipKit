@@ -3,11 +3,15 @@
 ## Title: BlipKit
 ## Notes: Gear upgrades, TSM markers, dungeon browser, dialog keys, proc alerts, kill indicators, trinkets, fishing, and sparkles
 ## Author: festiveblip
-## Version: 1.2.0
+## Version: 1.2.1
 ## OptionalDeps: ForeverBiS, ForeverLevelingBiS, EllesmereUI, EllesmereUIBags, EUIStandaloneBags, TradeSkillMaster, EllesmereUINameplates, EllesmereUIUnitFrames
 ## SavedVariablesPerCharacter: BlipKitDB
 ## X-Credits: Data from ForeverDB.net (https://foreverdb.net)
 
+Libs\LibStub.lua
+Libs\CallbackHandler-1.0.lua
+Libs\LibDataBroker-1.1.lua
+Libs\LibDBIcon-1.0.lua
 Core.lua
 Data\Gear.lua
 Data\GearSources.lua

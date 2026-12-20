@@ -1,5 +1,7 @@
 local addonName, ns = ...
-local window, minimapButton, options
+local window, options
+local minimap = LibStub("LibDBIcon-1.0")
+local defaultMinimapPos = 136.8
 local panels, tabs, refreshers = {}, {}, {}
 local selected
 local accent = { 0.35, 0.86, 0.77 }
@@ -148,61 +150,20 @@ local function addPage(parent, id, title, summary, index)
     return page
 end
 
-local function positionButton()
-    if not minimapButton then return end
-    local angle = options.angle
-    minimapButton:ClearAllPoints()
-    minimapButton:SetPoint("CENTER", Minimap, "CENTER",
-        (Minimap:GetWidth() / 2 + 3) * math.cos(angle),
-        (Minimap:GetHeight() / 2 + 3) * math.sin(angle))
-end
-
-local function buildMinimapButton()
-    if not Minimap then return end
-    local control = CreateFrame("Button", "BlipKitMinimapButton", Minimap)
-    minimapButton = control
-    control:SetSize(34, 28)
-    control:SetFrameLevel(Minimap:GetFrameLevel() + 8)
-    fill(control, "BACKGROUND", 0.05, 0.09, 0.12)
-    control:SetHighlightTexture(fill(control, "HIGHLIGHT", 0.35, 0.86, 0.77, 0.22))
-    label(control, "BK", "GameFontHighlight", accent):SetPoint("CENTER")
-    local edge = control:CreateTexture(nil, "ARTWORK")
-    edge:SetColorTexture(unpack(accent))
-    edge:SetPoint("BOTTOMLEFT", 3, 2)
-    edge:SetPoint("BOTTOMRIGHT", -3, 2)
-    edge:SetHeight(2)
-    control:RegisterForClicks("LeftButtonUp")
-    control:RegisterForDrag("LeftButton")
-    control:SetScript("OnClick", function() ns.OpenSettings() end)
-    control:SetScript("OnEnter", function(self)
-        GameTooltip:SetOwner(self, "ANCHOR_LEFT")
-        GameTooltip:SetText(addonName)
-        GameTooltip:AddLine("Click to open settings. Drag to move.", 1, 1, 1)
-        GameTooltip:Show()
-    end)
-    control:SetScript("OnLeave", function() GameTooltip:Hide() end)
-    local function drag()
-        local x, y = GetCursorPosition()
-        local centerX, centerY = Minimap:GetCenter()
-        if not centerX or not centerY then return end
-        local scale = Minimap:GetEffectiveScale()
-        options.angle = math.atan2(y / scale - centerY, x / scale - centerX)
-        positionButton()
-    end
-    control:SetScript("OnDragStart", function(self)
-        GameTooltip:Hide()
-        self:SetScript("OnUpdate", drag)
-        drag()
-    end)
-    local function stopDrag(self) self:SetScript("OnUpdate", nil) end
-    control:SetScript("OnDragStop", function(self)
-        drag()
-        stopDrag(self)
-    end)
-    control:SetScript("OnHide", stopDrag)
-    Minimap:HookScript("OnSizeChanged", positionButton)
-    positionButton()
-    control:SetShown(not options.hide)
+local function registerLauncher()
+    local launcher = LibStub("LibDataBroker-1.1"):NewDataObject(addonName, {
+        type = "launcher",
+        label = addonName,
+        icon = "Interface\\AddOns\\" .. addonName .. "\\Data\\MinimapIcon",
+        OnClick = function(_, mouseButton)
+            if mouseButton == "LeftButton" then ns.OpenSettings() end
+        end,
+        OnTooltipShow = function(tooltip)
+            tooltip:AddLine(addonName)
+            tooltip:AddLine("Left-click to open settings.", 1, 1, 1)
+        end,
+    })
+    minimap:Register(addonName, launcher, options)
 end
 
 local function general(page)
@@ -210,11 +171,14 @@ local function general(page)
     paragraph(page, "Applies to Gear Upgrades and TSM Markers without disabling their modules.", 89)
     checkbox(page, "Show the BlipKit minimap button", 0, 123, function() return not options.hide end, function(show)
         options.hide = not show
-        if minimapButton then minimapButton:SetShown(show) end
+        if show then minimap:Show(addonName) else minimap:Hide(addonName) end
     end)
     place(button(page, "Reset button position", 156, function()
-        options.angle = math.pi * 0.76
-        positionButton()
+        options.minimapPos = defaultMinimapPos
+        local launcherButton = minimap:GetMinimapButton(addonName)
+        if launcherButton and launcherButton:GetParent() == Minimap then
+            minimap:SetButtonToPosition(launcherButton, options.minimapPos)
+        end
     end), page, 0, 156)
     place(button(page, "Refresh markers", 140, run("refresh")), page, 0, 212)
     place(button(page, "Print status", 112, run("status")), page, 150, 212)
@@ -409,8 +373,11 @@ end
 ns.OnEvent("PLAYER_LOGIN", function()
     BlipKitDB.minimap = BlipKitDB.minimap or {}
     options = BlipKitDB.minimap
-    if type(options.angle) ~= "number" then options.angle = math.pi * 0.76 end
-    buildMinimapButton()
+    if type(options.minimapPos) ~= "number" then
+        options.minimapPos = type(options.angle) == "number" and math.deg(options.angle) % 360 or defaultMinimapPos
+    end
+    options.angle = nil
+    registerLauncher()
     registerCategory()
 end)
 

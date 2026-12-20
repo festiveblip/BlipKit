@@ -1,9 +1,9 @@
 {
   "releases": [
     {
-      "name": "BlipKit 1.2.0",
-      "version": "1.2.0",
-      "filename": "BlipKit-v1.2.0.zip",
+      "name": "BlipKit 1.2.1",
+      "version": "1.2.1",
+      "filename": "BlipKit-v1.2.1.zip",
       "nolib": false,
       "metadata": [
         { "flavor": "forever", "interface": 16001 }
