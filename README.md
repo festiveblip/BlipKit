@@ -10,6 +10,8 @@ In WoWUp, choose **Install from URL** and enter `https://github.com/festiveblip/
 
 Open **BlipKit Settings** with `/bk` or `/blip`, by left-clicking the **BK** minimap button, or from **Options → AddOns → BlipKit**. If you use a minimap button collector such as EllesmereUI's, look for **BK** in its button group. From settings you can enable modules, change their options, open the Dungeon Browser, and use tools like marker refresh and item diagnostics. Drag the button around the map to reposition it when it's not in a collector; hide or reset it from **General**.
 
+**New in 1.3.16:** Guide Target runs Polestar targeting whether action buttons fire on key press or on release.
+
 **New in 1.3.13:** Combat Text starts farther inside the right side of the screen and keeps the full scrolling labels visible at the edges.
 
 **New in 1.3.10:** DialogKey no longer blocks movement keys when the instance removal countdown is on screen.
@@ -136,7 +138,7 @@ Two-keybind, Angleur-style one-button fishing:
 
 ## Guide Target
 
-Bind **Guide Target** under **Key Bindings → AddOns → BlipKit**. You can bind Tab to replace its default targeting action; BlipKit does not change any key automatically. The module uses Polestar's target button when it has configured targets for the current step, otherwise it uses RestedXP's `RXPTargeting` macro when that macro has target commands. If neither guide has a targeting action, if you are in combat, or if you turn the module off in `/bk`, the bound key targets the nearest enemy.
+Bind **Guide Target** under **Key Bindings → AddOns → BlipKit**. You can bind Tab to replace its default targeting action; BlipKit does not change any key automatically. The module runs the current left-click macro from Polestar's target button when it has configured targets for the step. Otherwise it uses RestedXP's `RXPTargeting` macro when that macro has target commands. If neither guide has a targeting action, if you are in combat, or if you turn the module off in `/bk`, the bound key targets the nearest enemy.
 
 ## Development
 

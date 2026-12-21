@@ -1,5 +1,5 @@
 local ns, coreEvent, button, attrs, preClick, wrapper = {}
-local combat, macroBody, macroError
+local combat, macroBody, macroError, useKeyDown
 local secret = {}
 
 local function readFile(path)
@@ -10,17 +10,18 @@ local function readFile(path)
 end
 
 local binding = "CLICK BlipKitGuideTargetButton:LeftButton"
+local bindings = { TAB = binding }
 assert(readFile("BlipKit/Bindings.xml"):find('name="' .. binding .. '"', 1, true))
 
 local function xmlButton()
     attrs = {}
     local xml = readFile("BlipKit/GuideTarget.xml")
     assert(xml:find('inherits="SecureActionButtonTemplate"', 1, true))
-    assert(xml:find('registerForClicks="LeftButtonUp"', 1, true))
+    assert(xml:find('registerForClicks="LeftButtonUp, LeftButtonDown"', 1, true))
     for name, value in xml:gmatch('<Attribute name="([^"]+)" value="([^"]+)"') do
         attrs[name] = value
     end
-    assert(attrs.useOnKeyDown == "false")
+    assert(attrs.useOnKeyDown == nil, "Use the player's action-button key-down setting")
     return {
         SetAttribute = function(_, key, value)
             assert(not combat, "Guide Target must not write protected attributes during lockdown")
@@ -64,13 +65,21 @@ local function event(name, ...)
     coreEvent(nil, name, ...)
 end
 
-local function click()
-    if preClick then preClick(button, "LeftButton", false) end
+local function tabEdge(down)
+    assert(bindings.TAB == binding)
+    if preClick then preClick(button, "LeftButton", down) end
     local suffix = (wrapper and wrapper()) and "-combat" or "1"
+    if down ~= useKeyDown then return end
     local action = attrs["*type" .. suffix] or attrs.type
-    if action == "click" then return attrs.clickbutton end
-    assert(action == "macro")
-    return attrs["*macro" .. suffix] or attrs.macrotext
+    assert(action == "macro", "A simulated click of Polestar can skip its key-down macro")
+    return attrs["*macro" .. suffix] or attrs["*macrotext" .. suffix] or attrs.macrotext
+end
+
+local function click()
+    useKeyDown = useKeyDown or false
+    local press, release = tabEdge(true), tabEdge(false)
+    assert((press ~= nil) ~= (release ~= nil), "A Tab stroke should run exactly one action")
+    return press or release
 end
 
 local function login(inCombat)
@@ -94,7 +103,12 @@ assert(attrs["*macro1"] == "RXPTargeting" and click() == "RXPTargeting")
 
 local polestar = { type = "macro", macrotext = "/cleartarget\n/targetexact Polestar mob" }
 PolestarTargetButton = { GetAttribute = function(_, key) return polestar[key] end }
-assert(click() == PolestarTargetButton, "Use the live Polestar button even when the guide list hides it")
+for _, mode in ipairs({ false, true }) do
+    useKeyDown = mode
+    assert(click() == polestar.macrotext, "Run the hidden target button's macro for either key timing")
+end
+polestar.macrotext = "/targetexact New Polestar mob"
+assert(click() == polestar.macrotext, "Use the live macro after Polestar advances the guide")
 polestar.macrotext = nil
 assert(click() == "RXPTargeting", "Refresh when the guide advances, without requiring a game event")
 polestar.macrotext = secret
@@ -104,9 +118,9 @@ polestar.type = secret
 assert(click() == "RXPTargeting")
 polestar.type = "macro"
 
-assert(click() == PolestarTargetButton)
+assert(click() == polestar.macrotext)
 combat = true
-assert(click() == "/targetenemy", "Fall back on the first combat press even with a live Polestar click action")
+assert(click() == "/targetenemy", "Fall back in combat even with a live Polestar macro")
 ns.SetModuleEnabled("guidetarget", false)
 event("UPDATE_MACROS")
 assert(click() == "/targetenemy")
@@ -114,7 +128,7 @@ combat = false
 event("PLAYER_REGEN_ENABLED")
 assert(click() == "/targetenemy", "Disabling the module preserves the default targeting action")
 ns.SetModuleEnabled("guidetarget", true)
-assert(click() == PolestarTargetButton)
+assert(click() == polestar.macrotext)
 
 PolestarTargetButton = nil
 assert(click() == "RXPTargeting")

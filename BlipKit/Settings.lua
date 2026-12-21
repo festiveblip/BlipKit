@@ -231,7 +231,7 @@ local function addControls(id, page, settings, controls)
             function() return settings.numberKeys end, run("dialogkey numberkeys"))
     elseif id == "guidetarget" then
         paragraph(controls, "Bind Guide Target under Key Bindings → AddOns → BlipKit. You can use Tab.", 0)
-        paragraph(controls, "Uses the Polestar target button for steps with targets, then the RXPTargeting macro if available. In combat or when disabled, it targets the nearest enemy.", 37)
+        paragraph(controls, "Uses Polestar’s targeting macro for steps with targets, then RXPTargeting if available. In combat or when disabled, it targets the nearest enemy.", 37)
     elseif id == "procs" then
         local popout = place(button(page, "Pop out", 86, function()
             window:Hide()

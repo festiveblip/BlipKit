@@ -30,17 +30,19 @@ local function refresh()
     local polestar, macro
     if ns.IsEnabled("guidetarget") then
         local target = _G.PolestarTargetButton
-        if target and read(target.GetAttribute, target, "type") == "macro" and
-            hasAction(read(target.GetAttribute, target, "macrotext")) then
-            polestar = target
-        elseif hasAction(read(GetMacroBody, restedMacro)) then
+        if target and read(target.GetAttribute, target, "type") == "macro" then
+            polestar = read(target.GetAttribute, target, "macrotext")
+        end
+        if not hasAction(polestar) then
+            polestar = nil
+        end
+        if not polestar and hasAction(read(GetMacroBody, restedMacro)) then
             macro = restedMacro
         end
     end
 
-    button:SetAttribute("clickbutton", polestar)
+    button:SetAttribute("*macrotext1", polestar)
     button:SetAttribute("*macro1", macro)
-    button:SetAttribute("type", polestar and "click" or "macro")
 end
 
 ns.RegisterModule("guidetarget", {

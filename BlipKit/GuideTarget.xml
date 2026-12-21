@@ -1,10 +1,8 @@
 <Ui xmlns="http://www.blizzard.com/wow/ui/">
-    <Button name="BlipKitGuideTargetButton" inherits="SecureActionButtonTemplate" hidden="true" registerForClicks="LeftButtonUp">
+    <Button name="BlipKitGuideTargetButton" inherits="SecureActionButtonTemplate" hidden="true" registerForClicks="LeftButtonUp, LeftButtonDown">
         <Attributes>
             <Attribute name="type" value="macro" />
-            <Attribute name="*type-combat" value="macro" />
             <Attribute name="macrotext" value="/targetenemy" />
-            <Attribute name="useOnKeyDown" value="false" type="boolean" />
         </Attributes>
     </Button>
 </Ui>
