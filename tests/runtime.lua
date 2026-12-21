@@ -2129,6 +2129,8 @@ local function testKillIndicator()
     C_Spell.GetSpellPowerCost = function() return { { type = 3, cost = 25 } } end
     UnitArmor = function() return 1, 0 end
     local combo, energy = 2, 75
+    local form = DRUID_CAT_FORM or 1
+    GetShapeshiftFormID = function() return form end
     UnitPower = function(_, power) return power == 4 and combo or energy end
     local unrelated = frame()
     plates.nameplate3 = { UnitFrame = { healthBar = unrelated }, IsForbidden = function() return false end }
@@ -2147,6 +2149,13 @@ local function testKillIndicator()
     checkBite(targetOverlay, 530, true)
     checkBite(plateOverlay, 530, true)
     assert(not targetOverlay.children[1].shown, "Bite can show without a DoT")
+    form = 0
+    event("UPDATE_SHAPESHIFT_FORM")
+    assert(not targetOverlay.shown and not plateOverlay.shown, "leaving Cat Form hides Bite on both Blizzard bars")
+    form = DRUID_CAT_FORM or 1
+    event("UPDATE_SHAPESHIFT_FORM")
+    checkBite(targetOverlay, 530, true)
+    checkBite(plateOverlay, 530, true)
     energy = 25
     event("UNIT_POWER_FREQUENT", "player", "ENERGY")
     checkBite(targetOverlay, 375, false)
@@ -2155,7 +2164,7 @@ local function testKillIndicator()
     cast(5221, second)
     checkBite(targetOverlay, 535, true)
     cast(biteId, second)
-    checkBite(targetOverlay, 0, false)
+    assert(not targetOverlay.shown and not plateOverlay.shown, "spending counted points hides Bite on both Blizzard bars")
     combo, energy, second.hp = 5, 25, secret
     EllesmereNameplates_NS, EllesmereUIUnitFrames_Target = {}, euiTarget
     euiPlate:Show()
@@ -2168,6 +2177,23 @@ local function testKillIndicator()
     local biteLethal = biteWindow.children[1]
     assert(biteLethal.maximum == secret and biteLethal.value == 855)
     assert(biteLethal.width * (1 - 855 / 856) >= biteWindow.width)
+    second.auras = { { spellId = 8921, sourceUnit = "player", expirationTime = now + 12, duration = 12 } }
+    event("UNIT_AURA", "target")
+    combo = 0
+    event("UNIT_POWER_UPDATE", "player", "COMBO_POINTS")
+    assert(not euiBite.shown and not euiPlateOverlay.biteLabel.shown and not biteWindow.shown,
+        "readable zero points hide the Bite label and skull on EllesmereUI")
+    assert(euiTargetOverlay.shown and euiPlateOverlay.shown, "zero points do not hide the DoT overlays")
+    second.auras = {}
+    event("UNIT_AURA", "target")
+    local biteDescription = spells[biteId][2]
+    spells[biteId][2] = biteDescription:gsub("215%-279", "0-0")
+    combo = 1
+    event("SPELLS_CHANGED")
+    assert(biteDescription ~= spells[biteId][2] and not euiBite.shown and not euiPlateOverlay.shown,
+        "zero projected damage hides Bite even with a combo point")
+    spells[biteId][2], combo = biteDescription, 5
+    event("SPELLS_CHANGED")
     ns.KillIndicatorBite.setEnabled(false)
     flushRefresh()
     assert(not euiBite.shown and not euiTargetOverlay.shown and not euiPlateOverlay.shown)
@@ -2184,20 +2210,23 @@ local function testKillIndicator()
     event("SPELLS_CHANGED")
     checkBite(euiBite, 855, true, 1)
     local bite = ns.KillIndicatorBite
-    local ap, penalty, armor, form, classification = 900, -10, 5500, 1, "normal"
+    local ap, penalty, armor, classification = 900, -10, 5500, "normal"
     UnitAttackPower = function() return ap, 110, penalty end
     UnitArmor = function() return 5500, armor end
     UnitLevel = function(unit) return unit == "player" and 60 or classification == "worldboss" and -1 or 60 end
     UnitClassification = function() return classification end
-    GetShapeshiftFormID = function() return form end
     combo, energy = 2, 75
     event("UNIT_ATTACK_POWER", "player")
     assert(bite.estimate() == 302, "530 tooltip plus 74 AP, halved by 5500 armor")
     ap = secret
     assert(bite.estimate() == 302, "secret AP retains the cached total")
     ap, form = 0, 0
+    event("UPDATE_SHAPESHIFT_FORM")
+    assert(bite.estimate() == nil and not euiBite.shown and not euiPlateOverlay.shown,
+        "caster form hides Bite on both EllesmereUI bars")
+    ap, form = secret, DRUID_CAT_FORM or 1
     assert(bite.estimate() == 302, "caster form does not replace Cat AP")
-    ap, form, armor = 900, 1, secret
+    ap, armor = 900, secret
     assert(bite.estimate() == math.floor(604 * 5500 / 9066), "secret armor uses level baseline")
     classification = "worldboss"
     assert(bite.estimate() == math.floor(604 * 5500 / 9231), "skull boss uses player level plus three")

@@ -349,12 +349,14 @@ function Bite.finishFight()
 end
 
 function Bite.estimate()
-    if not rank then return end
+    if not rank or read(GetShapeshiftFormID) ~= (DRUID_CAT_FORM or 1) then return end
     Bite.updateStats()
     points = readPoints() or points
-    if points == 0 then return 0 end
+    if points == 0 then return end
     local power, cost = read(UnitPower, "player", energy), rank.cost
     local damage, bucket = hit("target", points, power)
     local learned = settings and settings.biteRatios[calibrateKey(rank.id, bucket)]
-    if damage then return math.floor(damage * (learned and learned.ratio or 1)), cost and type(power) == "number" and power < cost end
+    if not damage then return end
+    local amount = math.floor(damage * (learned and learned.ratio or 1))
+    if amount > 0 then return amount, cost and type(power) == "number" and power < cost end
 end
