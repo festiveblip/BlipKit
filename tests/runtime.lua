@@ -1180,6 +1180,80 @@ do
     print("Mock runtime: Blademaster Leggings earns C at 76.94 and zero Cat gain unless a bank item wins")
 end
 
+do
+    local medallion, eye, force, bank = 270275, 13213, 11810, 902020
+    local instant, specLines = C_Item.GetItemInfoInstant, api.GetSpecLines
+    local owner, tooltipItem = GameTooltip.GetOwner, GameTooltip.GetItem
+    local savedBag, savedBank, first, second = bags[0][1], bags[6][1], worn[13], worn[14]
+    local savedPlayerBank = playerBank
+    local savedScores, savedGains = scores[medallion], prospectiveGain[medallion]
+    local compare, loc = "worn", "INVTYPE_TRINKET"
+    C_Item.GetItemInfoInstant = function(id)
+        if id == medallion or id == eye or id == force or id == bank then
+            return id, "Armor", "Misc", loc, nil, 4, 0
+        end
+        return instant(id)
+    end
+    api.GetSpecLines = function() return { { spec = "bear", compare = compare } } end
+    local medallionTooltip, eyeTooltip, forceTooltip = 36.7, 32.5, 30.3
+    scores[medallion], scores[eye], scores[force] = { medallionTooltip }, { eyeTooltip }, { forceTooltip }
+    prospectiveGain[medallion], prospectiveGain[eye], prospectiveGain[force] =
+        { 0 }, { 0 }, { math.max(forceTooltip - medallionTooltip, forceTooltip - eyeTooltip) }
+    bags[0][1], worn[13], worn[14] = force, medallion, eye
+    local forceButton, forceIcons = button()
+    local function paint(bag)
+        overlay(forceButton, { bag = bag, slot = 1, info = C_Container.GetContainerItemInfo(bag, 1) })
+        return shown(forceIcons)
+    end
+    GameTooltip.GetOwner = function() return forceButton end
+    GameTooltip.GetItem = function() return "Force of Will", "item:" .. force end
+    local function noBear()
+        assert(not paint(0):find("B", 1, true), "Force of Will must not replace either better equipped trinket")
+        local before = #lines
+        tipUpdate(GameTooltip)
+        assert(#lines == before, "a strict downgrade must not get a Best owned tooltip")
+    end
+    event("BAG_UPDATE_DELAYED")
+    noBear()
+    -- Simulate standalone scores disagreeing with FLB's replacement verdict.
+    scores[eye][1] = 29
+    for _, source in ipairs({ "worn", "bags", "bank" }) do
+        compare = source
+        event("BAG_UPDATE_DELAYED")
+        noBear()
+    end
+    playerBank, bags[6][1] = true, bank
+    scores[bank], prospectiveGain[bank] = { 40 }, { 7.5 }
+    event("BANKFRAME_OPENED")
+    event("BANKFRAME_CLOSED")
+    assert(paint(6):find("B", 1, true), "a positive-gain bank trinket still wins")
+    noBear()
+    bags[6][1] = savedBank
+    event("BANKFRAME_OPENED")
+    event("BANKFRAME_CLOSED")
+    loc, compare = "INVTYPE_FINGER", "worn"
+    local ring1, ring2 = worn[11], worn[12]
+    worn[11], worn[12], worn[13], worn[14] = medallion, eye, nil, nil
+    event("BAG_UPDATE_DELAYED")
+    noBear()
+    worn[12] = nil
+    prospectiveGain[force][1] = 30.3
+    event("BAG_UPDATE_DELAYED")
+    assert(paint(0):find("B", 1, true), "the paired rule does not require two equipped items")
+    worn[11], worn[12], worn[13], worn[14] = ring1, ring2, first, second
+    bags[0][1], bags[6][1] = savedBag, savedBank
+    event("BANKFRAME_OPENED")
+    event("BANKFRAME_CLOSED")
+    playerBank = savedPlayerBank
+    GameTooltip.GetOwner, GameTooltip.GetItem = owner, tooltipItem
+    C_Item.GetItemInfoInstant, api.GetSpecLines = instant, specLines
+    scores[medallion], scores[eye], scores[force], scores[bank] = savedScores, nil, nil, nil
+    prospectiveGain[medallion], prospectiveGain[eye], prospectiveGain[force], prospectiveGain[bank] =
+        savedGains, nil, nil, nil
+    event("BAG_UPDATE_DELAYED")
+    print("Mock runtime: Force of Will loses to both equipped Bear trinkets; rings and bank upgrades still rank")
+end
+
 local cloak, thorn = 22269, 276337
 scores[cloak], scores[thorn] = { 0, 1, 0 }, { 0, 0, 0 }
 gains[slashers], gains[cloak], gains[thorn] = { -14.6, 0, 0 }, { -287, 0, -23.8 }, { -13.2, -12.7, -12.3 }

@@ -54,9 +54,9 @@ function Scoring.flbOwned(api, lines, items, request)
         local value = values[item.link]
         if not value.loading then return value.score or -1 end
     end
-    local function rank(item, spec)
+    local function rank(item, spec, paired)
         local line = lines[spec]
-        if line and (line.compare == "bags" or line.compare == "bank") then
+        if line and (paired or line.compare == "bags" or line.compare == "bank") then
             local value = cache[spec] and cache[spec][item.link]
             return value and value.gain
         end

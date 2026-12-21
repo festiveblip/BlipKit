@@ -54,7 +54,27 @@ function Rules.best(pool, spec, score, excluded, rank)
             end
         end
     end
-    local isPaired = paired[pool[1] and pool[1].slot]
+    local slot = pool[1] and pool[1].slot
+    local isPaired = paired[slot]
+    if rank and (slot == "finger" or slot == "trinket") then
+        local first, second
+        for _, item in ipairs(entries) do
+            if item.equipped and rank(item, spec, true) == 0 then
+                if not first then first = item else second = item; break end
+            end
+        end
+        if first and second and pairFits(first, second) then
+            -- FLB gives the better of the two replacement gains.
+            for i = #entries, 1, -1 do
+                local item = entries[i]
+                local gain = not item.equipped and rank(item, spec, true)
+                if gain and gain < 0 and pairFits(item, first) and pairFits(item, second) then
+                    table.remove(entries, i)
+                    scores[item] = nil
+                end
+            end
+        end
+    end
     if rank and not isPaired then
         local best, bestRank
         for _, item in ipairs(entries) do
