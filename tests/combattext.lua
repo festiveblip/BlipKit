@@ -9,12 +9,35 @@ issecretvalue = function(value)
 end
 
 local function noop() end
+local viewportWidth, viewportHeight = 1000, 1000
+local function offset(point, width, height)
+    local x = point:find("LEFT") and -width / 2 or point:find("RIGHT") and width / 2 or 0
+    local y = point:find("BOTTOM") and -height / 2 or point:find("TOP") and height / 2 or 0
+    return x, y
+end
 local methods = {
-    SetSize = noop, SetFrameStrata = noop, SetMovable = noop, SetClampedToScreen = noop, RegisterForDrag = noop,
+    SetSize = function(self, width, height) self.width, self.height = width, height end,
+    SetFrameStrata = noop, SetMovable = noop, RegisterForDrag = noop,
+    SetClampedToScreen = function(self, value) self.clamped = value end,
     Raise = noop, SetShadowColor = noop, SetShadowOffset = noop,
-    GetWidth = function() return 1000 end,
+    GetWidth = function(self) return self == UIParent and viewportWidth or self.width end,
+    GetHeight = function(self) return self == UIParent and viewportHeight or self.height end,
+    GetLeft = function() return 0 end,
+    GetBottom = function() return 0 end,
+    GetCenter = function(self)
+        if self == UIParent then return viewportWidth / 2, viewportHeight / 2 end
+        local point, parent, relativePoint, x, y = self:GetPoint()
+        local px, py = parent:GetCenter()
+        local dx, dy = offset(relativePoint, parent:GetWidth(), parent:GetHeight())
+        local ax, ay = offset(point, self:GetWidth(), self:GetHeight())
+        return px + dx + x - ax, py + dy + y - ay
+    end,
     SetTextColor = function(self, ...) self.color = { ... } end,
     SetFont = function(self, ...) self.font = { ... } end,
+    GetStringWidth = function(self) return #self.text * self.font[2] * 0.56 end,
+    GetStringHeight = function(self) return self.font[2] end,
+    SetJustifyH = function(self, mode) self.justify = mode end,
+    SetWordWrap = function(self, value) self.wrap = value end,
     SetAlpha = function(self, alpha) self.alpha = alpha end,
     Show = function(self) self.shown = true end,
     Hide = function(self) self.shown = false end,
@@ -62,6 +85,7 @@ UnitCanAttack = function(_, unit)
 end
 C_Spell = { GetSpellName = function(id)
     if id == 16914 or id == 100200 then return "Ouragan" end
+    if id == 2912 or id == 8949 then return "Feu stellaire" end
     return secret
 end }
 UnitChannelInfo = function() return secret, secret, secret, secret, secret end
@@ -192,6 +216,41 @@ swing()
 hit("target", "MISS", 1)
 advance(0.1)
 assert(result() == "", "Party members' attacks cannot be separated")
+advance(2)
+event("UNIT_SPELLCAST_SENT", "player", "A", "Moonfire", 8921)
+hit("nameplate1", "IMMUNE", 1)
+event("UNIT_SPELLCAST_SUCCEEDED", "player", "Moonfire", 8921)
+hit("target", "IMMUNE", 1)
+advance(0.1)
+assert(result() == "IMMUNE" and #visibleLines(false) == 1, "Grouped Moonfire reports an instant immune once")
+advance(2)
+cast("Moonfire-late", 8921)
+advance(0.6)
+hit("target", "IMMUNE", 64)
+advance(0.1)
+assert(result() == "", "Moonfire's instant cast window must not claim later group hits")
+for action, label in pairs({ RESIST = "RESISTED", IMMUNE = "IMMUNE", MISS = "MISSED" }) do
+    event("UNIT_SPELLCAST_SENT", "player", "A", "Starfire-" .. action, 8949)
+    advance(3)
+    hit("target", action, 64)
+    advance(0.1)
+    assert(result() == "", "An unfinished Starfire is not a match")
+    event("UNIT_SPELLCAST_SUCCEEDED", "player", "Starfire-" .. action, 8949)
+    units.target = "B"
+    event("PLAYER_TARGET_CHANGED")
+    advance(0.9)
+    hit("target", action, 64)
+    hit("nameplate1", action, 8)
+    advance(0.1)
+    assert(result() == "", "Starfire must match the cast target and not a different readable school")
+    hit("nameplate1", action, action == "IMMUNE" and 1 or 64)
+    advance(0.1)
+    assert(result() == label, "Grouped Starfire reports " .. label .. " after travel and a target switch")
+    units.target = "A"
+    event("PLAYER_TARGET_CHANGED")
+    advance(2)
+end
+print("Combat Text grouped casts: instant Moonfire immune and delayed Starfire immune/resist/miss passed")
 group, hasPet = false, true
 advance(2)
 swing()
@@ -262,7 +321,7 @@ print("Combat Text Hurricane: localized/rank matching, per-tick visible counts, 
 SlashCmdList.BLIPKIT("combattext unlock")
 local frame = anchor()
 assert(frame.shown and frame.mouse and frame.fonts[1].shown and not settings.locked)
-assert(frame.point[4] == 230 and frame.point[5] < 0, "Default lane is right of center")
+assert(math.abs(frame.point[4] - 140) < 0.01 and frame.point[5] > 0, "Default lane is 64% across and above center")
 frame.scripts.OnDragStart(frame)
 assert(frame.moving)
 frame:SetPoint("TOPLEFT", UIParent, "TOPLEFT", 40, -80)
@@ -275,6 +334,58 @@ SlashCmdList.BLIPKIT("combattext lock")
 assert(settings.locked and not frame.shown and not frame.mouse)
 SlashCmdList.BLIPKIT("combattext reset")
 assert(settings.position == nil and frame.point[1] == "CENTER")
-assert(frame.point[4] == 230 and frame.point[5] < 0)
+assert(math.abs(frame.point[4] - 140) < 0.01 and frame.point[5] > 0)
 print("Combat Text settings: enable/disable, lock/unlock, drag persistence, and reset passed")
 print("Combat Text lane: right-side migration, outlined fonts, sizing, upward motion, spacing and fade passed")
+
+local function reload(position)
+    ns, events, named, timers = {}, {}, {}, {}
+    BlipKitDB = { modules = { combattext = { rightLane = true, position = position, fontSize = 32 } } }
+    assert(loadfile("BlipKit/Core.lua"))("BlipKit", ns)
+    assert(loadfile("BlipKit/CombatText.lua"))("BlipKit", ns)
+    event("ADDON_LOADED", "BlipKit")
+    event("PLAYER_LOGIN")
+    event("PLAYER_ENTERING_WORLD")
+    return BlipKitDB.modules.combattext
+end
+
+for _, screen in ipairs({ { 1920, 1080, 1 }, { 1070, 1120, 0.8 } }) do
+    local width, height, scale = table.unpack(screen)
+    viewportWidth, viewportHeight = width / scale, height / scale
+    local oldDefault = { point = "CENTER", relativePoint = "CENTER", x = viewportWidth * 0.23, y = -65 }
+    local migrated = reload(oldDefault)
+    assert(migrated.edgeSafeLane and migrated.position == nil and anchor().clamped, "Move the old saved default once")
+    assert(math.abs(anchor():GetCenter() / viewportWidth - 0.64) < 0.001)
+
+    local clipped = { point = "CENTER", relativePoint = "RIGHT", x = -10, y = 30 }
+    assert(reload(clipped).position == nil, "Migrate a saved anchor whose label would clip")
+    local custom = { point = "TOPRIGHT", relativePoint = "TOPRIGHT", x = -54, y = -64 }
+    assert(reload(custom).position == custom, "Keep a usable custom position")
+    frame = anchor()
+    frame:SetPoint("CENTER", UIParent, "RIGHT", -10, viewportHeight / 2 - 4)
+
+    channel(16914)
+    advance(1)
+    for i = 11, 20 do
+        local plate = "nameplate" .. i
+        units[plate] = "Enemy " .. i
+        hit(plate, "WOUND", 8)
+    end
+    hit("nameplate11", "IMMUNE", 1)
+    hit("nameplate12", "RESIST", 8)
+    hit("nameplate13", "MISS", 1)
+    advance(0.25)
+    assert(count() == "Hurricane ~10")
+    assert(#visibleLines(false) == 3)
+    for _, lines in ipairs({ visibleLines(true), visibleLines(false) }) do
+        for _, line in ipairs(lines) do
+            local point, relative, relativePoint, x, y = line:GetPoint()
+            local half = line:GetStringWidth() / 2
+            assert(point == "BOTTOM" and relative == UIParent and relativePoint == "BOTTOMLEFT")
+            assert(line.justify == "CENTER" and line.wrap == false and line.width == nil)
+            assert(x < frame:GetCenter() and (x - half) * scale >= 0 and (x + half) * scale < width)
+            assert(y * scale >= 0 and (y + line:GetStringHeight()) * scale < height)
+        end
+    end
+    print(("Combat Text viewport: full Hurricane ~10, immune, resist and miss fit at %dx%d (scale %g)"):format(width, height, scale))
+end

@@ -10,6 +10,8 @@ In WoWUp, choose **Install from URL** and enter `https://github.com/festiveblip/
 
 Open **BlipKit Settings** with `/bk` or `/blip`, by left-clicking the **BK** minimap button, or from **Options → AddOns → BlipKit**. If you use a minimap button collector such as EllesmereUI's, look for **BK** in its button group. From settings you can enable modules, change their options, open the Dungeon Browser, and use tools like marker refresh and item diagnostics. Drag the button around the map to reposition it when it's not in a collector; hide or reset it from **General**.
 
+**New in 1.3.13:** Combat Text starts farther inside the right side of the screen and keeps the full scrolling labels visible at the edges.
+
 **New in 1.3.10:** DialogKey no longer blocks movement keys when the instance removal countdown is on screen.
 
 **New in 1.3.8:** Guide Target combines Polestar, RestedXP, and normal enemy targeting on one key.
@@ -101,11 +103,11 @@ Use `/bk dialogkey` to see your settings, `/bk dialogkey key F8` to change the p
 
 ## Combat Text
 
-Combat Text shows likely outgoing immunities, full resists, misses, and other failed attacks (such as dodges or absorbs). Forever doesn't identify the attacker in these events, so BlipKit only shows results that line up with your own recent attack or Hurricane tick, and skips misses while grouped or when you have a pet to avoid mixing up attacks.
+Combat Text shows likely outgoing immunities, full resists, misses, and other failed attacks (such as dodges or absorbs). Forever doesn't identify the attacker in these events, so BlipKit only shows results that line up with your own recent attack or Hurricane tick. In a group or with a pet, it requires a recent cast of yours on the same enemy and skips results inferred from swings or channel ticks alone.
 
 `Hurricane ~N` estimates how many enemies a tick hit, counting only enemies with visible nameplates. Enable enemy nameplates for the most useful count. Other nearby damage can affect the estimate, and enemies without visible plates aren't counted.
 
-Combat Text scrolls upward and fades on the right side by default. The update moves old Combat Text anchors to the new default once. In `/bk → Combat Text`, you can toggle the module, change its font size, or unlock the anchor to drag it. Use **Reset anchor position** to return to the right side. The anchor commands are `/bk combattext lock`, `/bk combattext unlock`, and `/bk combattext reset`.
+Combat Text scrolls upward and fades on the right side by default. The update moves the old default and positions that would clip to the new default once; usable custom positions are kept. In `/bk → Combat Text`, you can toggle the module, change its font size, or unlock the anchor to drag it. Use **Reset anchor position** to return to the right side. The anchor commands are `/bk combattext lock`, `/bk combattext unlock`, and `/bk combattext reset`.
 
 ## Kill Indicator
 

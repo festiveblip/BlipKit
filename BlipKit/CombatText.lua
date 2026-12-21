@@ -4,6 +4,7 @@ local settings, anchor, handle
 local lines, free = {}, {}
 local lifetime, fadeTime, speed, maxLines = 1.8, 0.65, 44, 5
 local minFontSize, maxFontSize = 18, 32
+local anchorWidth, anchorHeight, edgePadding = 235, 30, 8
 local colors = {
     hurricane = { 0.39, 0.91, 1 },
     IMMUNE = { 1, 0.66, 0.97 },
@@ -17,6 +18,11 @@ local hurricaneIDs = { [16914] = true, [17401] = true, [17402] = true, [27012] =
 local results = {
     IMMUNE = "IMMUNE", RESIST = "RESISTED", MISS = "MISSED", DODGE = "DODGED", PARRY = "PARRIED",
     BLOCK = "BLOCKED", EVADE = "EVADED", DEFLECT = "DEFLECTED", REFLECT = "REFLECTED", ABSORB = "ABSORBED",
+}
+local spellTimings = {
+    { id = 8921, window = 0.28, school = 64 },
+    { id = 5176, window = 1.6, school = 8 },
+    { id = 2912, window = 1.6, school = 64 },
 }
 
 local function readable(value, kind)
@@ -51,7 +57,7 @@ local function placeAnchor()
     if pos then
         anchor:SetPoint(pos.point, UIParent, pos.relativePoint, pos.x, pos.y)
     else
-        anchor:SetPoint("CENTER", UIParent, "CENTER", UIParent:GetWidth() * 0.23, -65)
+        anchor:SetPoint("CENTER", UIParent, "CENTER", UIParent:GetWidth() * 0.14, 40)
     end
 end
 
@@ -63,6 +69,7 @@ end
 
 local function layoutLines(now)
     local y = -settings.fontSize - 8
+    local halfWidth, top = 0, 0
     local i = 1
     while i <= #lines do
         local line = lines[i]
@@ -73,7 +80,9 @@ local function layoutLines(now)
             free[#free + 1] = line.text
         else
             y = math.max(age * speed, y + settings.fontSize + 8)
-            line.text:SetPoint("BOTTOM", anchor, "TOP", 0, y)
+            line.y = y
+            halfWidth = math.max(halfWidth, line.width / 2)
+            top = math.max(top, y + line.height)
             line.text:SetAlpha(math.min(1, (lifetime - age) / fadeTime))
             i = i + 1
         end
@@ -81,16 +90,69 @@ local function layoutLines(now)
     if #lines == 0 then
         anchor:SetScript("OnUpdate", nil)
         updateDisplay()
+        return
+    end
+    local width, height = UIParent:GetWidth(), UIParent:GetHeight()
+    local centerX, centerY = anchor:GetCenter()
+    if not centerX or not centerY then return end
+    local x = centerX - (UIParent:GetLeft() or 0)
+    local side = math.min(width / 2, halfWidth + edgePadding)
+    x = math.max(side, math.min(width - side, x))
+    local base = centerY - (UIParent:GetBottom() or 0) + anchorHeight / 2
+    base = math.max(edgePadding - lines[1].y, math.min(height - edgePadding - top, base))
+    for _, line in ipairs(lines) do
+        line.text:SetPoint("BOTTOM", UIParent, "BOTTOMLEFT", x, base + line.y)
     end
 end
 
 local function applyFont(line)
     line.text:SetFont(STANDARD_TEXT_FONT, settings.fontSize + (line.kind == "hurricane" and 2 or 0), "THICKOUTLINE")
+    line.width, line.height = line.text:GetStringWidth(), line.text:GetStringHeight()
+end
+
+local function createLineFont()
+    local font = anchor:CreateFontString(nil, "OVERLAY")
+    font:SetJustifyH("CENTER")
+    font:SetWordWrap(false)
+    font:SetShadowColor(0, 0, 0, 1)
+    font:SetShadowOffset(2, -2)
+    return font
+end
+
+local function pointOffset(point, width, height)
+    local x = point:find("LEFT", 1, true) and -width or point:find("RIGHT", 1, true) and width or 0
+    local y = point:find("BOTTOM", 1, true) and -height or point:find("TOP", 1, true) and height or 0
+    return x / 2, y / 2
+end
+
+local function migrateAnchor()
+    if settings.edgeSafeLane then return end
+    local pos = settings.position
+    if pos then
+        local width, height = UIParent:GetWidth(), UIParent:GetHeight()
+        local parentX, parentY = pointOffset(pos.relativePoint, width, height)
+        local ownX, ownY = pointOffset(pos.point, anchorWidth, anchorHeight)
+        local x = width / 2 + parentX + pos.x - ownX
+        local y = height / 2 + parentY + pos.y - ownY + anchorHeight / 2
+        local font = createLineFont()
+        font:SetText("Hurricane ~10")
+        local sample = { text = font, kind = "hurricane" }
+        applyFont(sample)
+        local margin = sample.width / 2 + edgePadding
+        font:Hide()
+        free[#free + 1] = font
+        local oldDefault = math.abs(x - width * 0.73) <= 1 and math.abs(y - (height / 2 - 50)) <= 1
+        if oldDefault or x < margin or x > width - margin
+            or y < edgePadding or y + sample.height > height - edgePadding then
+            settings.position = nil
+        end
+    end
+    settings.edgeSafeLane = true
 end
 
 local function buildAnchor()
     anchor = CreateFrame("Frame", "BlipKitCombatTextAnchor", UIParent)
-    anchor:SetSize(235, 30)
+    anchor:SetSize(anchorWidth, anchorHeight)
     anchor:SetFrameStrata("DIALOG")
     anchor:SetMovable(true)
     anchor:SetClampedToScreen(true)
@@ -104,6 +166,7 @@ local function buildAnchor()
     handle = anchor:CreateFontString(nil, "OVERLAY", "GameFontNormal")
     handle:SetPoint("CENTER")
     handle:SetText("Drag to move Combat Text")
+    migrateAnchor()
     placeAnchor()
 end
 
@@ -113,24 +176,19 @@ local function show(kind, text)
     if #lines == maxLines then
         font = table.remove(lines).text
     else
-        font = table.remove(free)
-        if not font then
-            font = anchor:CreateFontString(nil, "OVERLAY")
-            font:SetShadowColor(0, 0, 0, 1)
-            font:SetShadowOffset(2, -2)
-        end
+        font = table.remove(free) or createLineFont()
     end
     local now = GetTime()
     local line = { text = font, kind = kind, started = now }
     table.insert(lines, 1, line)
+    font:SetText(text)
     applyFont(line)
     local color = colors[kind] or colors.MISS
     font:SetTextColor(color[1], color[2], color[3])
-    font:SetText(text)
     font:Show()
+    updateDisplay()
     layoutLines(now)
     if #lines == 1 then anchor:SetScript("OnUpdate", function() layoutLines(GetTime()) end) end
-    updateDisplay()
 end
 
 ns.CombatText = {
@@ -143,21 +201,44 @@ ns.CombatText = {
     end,
 }
 
-local function recordAttack(window, physical)
+local function spellTiming(spellID)
+    local spellName = C_Spell and C_Spell.GetSpellName
+    local name = spellID and read(spellName, "string", spellID)
+    for _, spell in ipairs(spellTimings) do
+        if spellID == spell.id or (name and name == read(spellName, "string", spell.id)) then
+            return spell.window, spell.school
+        end
+    end
+    return 1.6
+end
+
+local function recordAttack(window, physical, castTarget, school)
     local now = GetTime()
     for i = #attacks, 1, -1 do
         if now - attacks[i].at > 1.65 then table.remove(attacks, i) end
     end
-    attacks[#attacks + 1] = { at = now, window = window, physical = physical, version = targetVersion }
+    attacks[#attacks + 1] = { at = now, window = window, physical = physical, school = school,
+        cast = castTarget, version = castTarget and castTarget.version or targetVersion }
 end
 
-local function matchAttack(hit)
-    if not hit.target then return end
+local function targetsHit(candidate, hit)
+    if candidate.cast and candidate.cast.guid and hit.guid then return candidate.cast.guid == hit.guid end
+    return hit.target and candidate.version == hit.version
+end
+
+local function matchesSchool(candidate, hit)
+    if candidate.physical then return not hit.school or hit.school == 1 end
+    return not candidate.school or not hit.school or candidate.school == hit.school
+        or (hit.action ~= "WOUND" and hit.school == 1)
+end
+
+local function matchAttack(hit, requiresCast)
     local attack
     for _, candidate in ipairs(attacks) do
         local age = hit.at - candidate.at
-        if candidate.version == hit.version and age >= -resultWindow and age <= candidate.window
-            and (not candidate.physical or not hit.school or hit.school == 1) then
+        if (not requiresCast or candidate.cast)
+            and age >= -resultWindow and age <= candidate.window
+            and targetsHit(candidate, hit) and matchesSchool(candidate, hit) then
             if attack then return end
             attack = candidate
         end
@@ -171,10 +252,10 @@ end
 local function flushResults(batch)
     if pending ~= batch then return end
     pending = nil
-    if read(IsInGroup, "boolean") ~= false or read(UnitExists, "boolean", "pet") ~= false then return end
+    local requiresCast = read(IsInGroup, "boolean") ~= false or read(UnitExists, "boolean", "pet") ~= false
     local shown = {}
     for _, hit in ipairs(batch) do
-        if (hit.channelTick and hit.plate) or matchAttack(hit) then
+        if (not requiresCast and hit.channelTick and hit.plate) or matchAttack(hit, requiresCast) then
             local label = results[hit.action]
             if label and not shown[label] then
                 shown[label] = true
@@ -184,13 +265,25 @@ local function flushResults(batch)
     end
 end
 
+local function isCastTarget(guid, now)
+    if not guid then return false end
+    if sent and sent.guid == guid then return true end
+    for _, attack in ipairs(attacks) do
+        if not attack.used and attack.cast and attack.cast.guid == guid and now - attack.at <= attack.window then
+            return true
+        end
+    end
+    return false
+end
+
 local function queueResult(unit, action, school, plate, now)
     local target = sameUnit(unit, "target")
+    local guid = read(UnitGUID, "string", unit)
     local phase = channel and (now - channel.start) / channel.interval
     local beat = phase and math.floor(phase + 0.5)
     local channelTick = plate and beat and beat >= 1 and math.abs(phase - beat) * channel.interval <= tickWindow
         and (school == nil or school == 8 or school == 1)
-    if not target and not channelTick then return end
+    if not target and not channelTick and not isCastTarget(guid, now) then return end
     if not pending then
         local batch = {}
         pending = batch
@@ -200,11 +293,13 @@ local function queueResult(unit, action, school, plate, now)
         if hit.at == now and hit.action == action and hit.version == targetVersion and sameUnit(hit.unit, unit) then
             hit.plate = hit.plate or plate
             hit.channelTick = hit.channelTick or channelTick
+            hit.target = hit.target or target
+            hit.guid = hit.guid or guid
             return
         end
     end
     pending[#pending + 1] = { unit = unit, action = action, school = school, plate = plate, channelTick = channelTick,
-        target = target, at = now, version = targetVersion }
+        target = target, guid = guid, at = now, version = targetVersion }
 end
 
 local function countTarget(unit)
@@ -240,15 +335,20 @@ ns.OnEvent("UNIT_SPELLCAST_SENT", function(_, unit, target, cast)
     target, cast = readable(target, "string"), readable(cast, "string")
     if target and target ~= "" and cast and target == read(UnitName, "string", "target")
         and read(UnitCanAttack, "boolean", "player", "target") then
-        sent = cast
+        sent = { id = cast, guid = read(UnitGUID, "string", "target"), version = targetVersion }
     end
 end)
 
 ns.OnEvent("UNIT_SPELLCAST_SUCCEEDED", function(_, unit, cast, spellID)
     if not ns.IsEnabled(id) or readable(unit, "string") ~= "player" then return end
-    if sent and sent == readable(cast, "string") then
+    if sent and sent.id == readable(cast, "string") then
+        local castTarget = sent
         sent = nil
-        if not isHurricane(readable(spellID, "number")) then recordAttack(1.6, false) end
+        spellID = readable(spellID, "number")
+        if not isHurricane(spellID) then
+            local window, school = spellTiming(spellID)
+            recordAttack(window, false, castTarget, school)
+        end
     end
 end)
 
@@ -261,7 +361,8 @@ ns.OnEvent("PLAYER_SWING", function(_, _, swingType)
 end)
 
 ns.OnEvent("PLAYER_TARGET_CHANGED", function()
-    targetVersion, sent = targetVersion + 1, nil
+    targetVersion = targetVersion + 1
+    if sent and not sent.guid then sent = nil end
 end)
 
 ns.OnEvent("UNIT_SPELLCAST_CHANNEL_START", function(_, unit, _, spellID)
@@ -342,5 +443,9 @@ ns.RegisterModule(id, {
 })
 
 ns.OnEvent("PLAYER_LOGIN", function()
+    if not anchor and settings.position and not settings.edgeSafeLane then
+        buildAnchor()
+        updateDisplay()
+    end
     if ns.IsEnabled(id) and not settings.locked then command("unlock") end
 end)
