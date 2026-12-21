@@ -6,7 +6,7 @@ local canAccess = ns.CanAccess
 local blueArc = { 450914, 0.45, 0.85, 1 }
 local defaultArc = { 450923, 0.68, 0.82, 1 }
 local presets = {
-    { key = "clearcasting", name = "Clearcasting", ids = { 16870, 12536, 16246 },
+    { key = "clearcasting", name = "Clearcasting", ids = { 16870, 135700, 12536, 16246 },
         arc = blueArc, emphasized = true },
     { key = "naturesGrace", name = "Nature's Grace", ids = { 16886 },
         arc = { 450929, 0.75, 1, 0.58 } },
@@ -24,7 +24,7 @@ local defaults = {
 local border = { edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border", edgeSize = 14 }
 local arcWidth, arcHeight = 224, 100
 local settings, anchor, placeholder
-local active, cards = {}, {}
+local active, overlayActive, cards = {}, {}, {}
 local inCombat, preview, tick
 local points = {
     TOPLEFT = true, TOP = true, TOPRIGHT = true, LEFT = true, CENTER = true,
@@ -105,30 +105,29 @@ local function readAura(index)
 end
 
 local function auraField(value, kind)
-    if not canAccess(value) then return nil, true end
-    if type(value) == kind then return value end
+    if canAccess(value) and type(value) == kind then return value end
 end
 
 local function normalizeAura(aura)
-    local spellId, secretId = auraField(aura.spellId, "number")
-    local name, secretName = auraField(aura.name, "string")
-    local duration, secretDuration = auraField(aura.duration, "number")
-    local expires, secretExpires = auraField(aura.expirationTime, "number")
-    local applications, secretStacks = auraField(aura.applications, "number")
+    local duration = auraField(aura.duration, "number")
+    local expires = auraField(aura.expirationTime, "number")
     return {
-        spellId = spellId, name = name, applications = applications,
+        spellId = auraField(aura.spellId, "number"), name = auraField(aura.name, "string"),
+        applications = auraField(aura.applications, "number"),
         expires = (not duration or duration > 0) and expires and expires > 0 and expires or nil,
-    }, secretId or secretName or secretDuration or secretExpires or secretStacks
+    }
+end
+
+local function accessibleTable(value)
+    if type(value) ~= "table" then return false end
+    if canaccesstable then return canaccesstable(value) end
+    return canAccess(value)
 end
 
 local function readAuraFields(aura)
-    if canaccesstable then
-        if not canaccesstable(aura) then return end
-    elseif not canAccess(aura) then
-        return
-    end
-    local ok, fields, restricted = pcall(normalizeAura, aura)
-    if ok then return fields, restricted end
+    if not accessibleTable(aura) then return end
+    local ok, fields = pcall(normalizeAura, aura)
+    if ok then return fields end
 end
 
 local function queryProc(proc)
@@ -250,8 +249,8 @@ local function render(now)
     for _, proc in ipairs(watched) do
         local aura = active[proc.key]
         if aura and aura.expires and aura.expires <= now then
-            active[proc.key] = nil
-            aura = nil
+            aura = overlayActive[proc.key]
+            active[proc.key] = aura
         end
         if proc.emphasized and preview then
             aura = preview
@@ -278,38 +277,40 @@ local function render(now)
     end
 end
 
-local function refresh(sound)
-    if not settings or not ns.IsEnabled("procs") then return end
-    local current, now = {}, GetTime()
-    local restricted = false
-    for index = 1, 255 do
-        local ok, raw = readAura(index)
-        if not ok then
-            restricted = true
-            break
-        elseif type(raw) == "nil" then
-            restricted = restricted or not canAccess(raw)
-            break
-        else
-            local aura, hasSecrets
-            if type(raw) == "table" then aura, hasSecrets = readAuraFields(raw) end
-            restricted = restricted or not aura or hasSecrets or (not aura.spellId and not aura.name)
-            if aura and (not aura.expires or aura.expires > now) then
-                for _, proc in ipairs(watched) do
-                    if settings.procs[proc.key].enabled and not current[proc.key]
-                        and ProcAlerts.Matches(proc, aura.spellId, aura.name) then
-                        current[proc.key] = aura
-                    end
-                end
-            end
+local function fresh(aura, now)
+    return aura and (not aura.expires or aura.expires > now)
+end
+
+local function matchAura(current, raw, now)
+    local aura = readAuraFields(raw)
+    if not fresh(aura, now) then return end
+    for _, proc in ipairs(watched) do
+        if settings.procs[proc.key].enabled and not current[proc.key]
+            and ProcAlerts.Matches(proc, aura.spellId, aura.name) then
+            current[proc.key] = aura
         end
     end
-    if restricted then
-        for _, proc in ipairs(watched) do
-            if settings.procs[proc.key].enabled and not current[proc.key] then
-                local aura = queryProc(proc)
-                if aura and (not aura.expires or aura.expires > now) then current[proc.key] = aura end
-            end
+end
+
+local function matchAddedAuras(current, updateInfo, now)
+    local added = updateInfo.addedAuras
+    if not accessibleTable(added) then return end
+    for _, raw in ipairs(added) do matchAura(current, raw, now) end
+end
+
+local function refresh(sound, updateInfo)
+    if not settings or not ns.IsEnabled("procs") then return end
+    local current, now = {}, GetTime()
+    for index = 1, 255 do
+        local ok, raw = readAura(index)
+        if not ok or type(raw) == "nil" then break end
+        matchAura(current, raw, now)
+    end
+    if accessibleTable(updateInfo) then pcall(matchAddedAuras, current, updateInfo, now) end
+    for _, proc in ipairs(watched) do
+        if settings.procs[proc.key].enabled and not current[proc.key] then
+            local aura = queryProc(proc)
+            current[proc.key] = fresh(aura, now) and aura or overlayActive[proc.key]
         end
     end
     if sound and allowed() and settings.playSound and PlaySound then
@@ -337,8 +338,47 @@ tick = function(self, elapsed)
     render(GetTime())
 end
 
-ns.OnEvent("UNIT_AURA", function(_, unit)
-    if not canAccess(unit) or unit == "player" then refresh(true) end
+local function modernSpellName(spellID)
+    local info = C_Spell.GetSpellInfo(spellID)
+    if accessibleTable(info) then return auraField(info.name, "string") end
+end
+
+local function spellName(spellID)
+    if C_Spell and C_Spell.GetSpellInfo then
+        local ok, name = pcall(modernSpellName, spellID)
+        if ok and name then return name end
+    end
+    if GetSpellInfo then
+        local ok, name = pcall(GetSpellInfo, spellID)
+        if ok then return auraField(name, "string") end
+    end
+end
+
+ns.OnEvent("UNIT_AURA", function(_, unit, updateInfo)
+    if not canAccess(unit) or unit == "player" then refresh(true, updateInfo) end
+end)
+ns.OnEvent("SPELL_ACTIVATION_OVERLAY_SHOW", function(_, spellID)
+    if not settings or not ns.IsEnabled("procs") or not auraField(spellID, "number") then return end
+    local name, shownAt = spellName(spellID), GetTime()
+    local matched
+    for _, proc in ipairs(watched) do
+        if settings.procs[proc.key].enabled and ProcAlerts.Matches(proc, spellID, name) then
+            overlayActive[proc.key] = { name = proc.name, spellId = spellID, shownAt = shownAt }
+            matched = true
+        end
+    end
+    if matched then refresh(true) end
+end)
+ns.OnEvent("SPELL_ACTIVATION_OVERLAY_HIDE", function(_, spellID)
+    if not canAccess(spellID) then return end
+    local matched
+    for key, aura in pairs(overlayActive) do
+        if spellID == nil or aura.spellId == spellID then
+            overlayActive[key] = nil
+            matched = true
+        end
+    end
+    if matched then refresh(false) end
 end)
 ns.OnEvent("PLAYER_ENTERING_WORLD", function()
     inCombat = UnitAffectingCombat("player")
@@ -371,6 +411,7 @@ end
 local function reset()
     for key in pairs(defaults) do settings[key] = nil end
     settings.procs, settings.position, preview = nil, nil, nil
+    overlayActive = {}
     init(settings)
     for _, view in ipairs(views) do view.scroll:SetVerticalScroll(0) end
     changed()
@@ -404,10 +445,7 @@ local function changeWatch(value, add)
             print("Already watching " .. value .. ".")
             return
         end
-        if id then
-            local info = C_Spell and C_Spell.GetSpellInfo and C_Spell.GetSpellInfo(id)
-            name = (info and info.name) or (GetSpellInfo and GetSpellInfo(id)) or ("Spell " .. id)
-        end
+        if id then name = spellName(id) or ("Spell " .. id) end
         settings.procs[key] = { key = key, id = id, name = name, enabled = true, countdown = true, sound = true }
     else
         if not settings.procs[key] then
@@ -619,7 +657,7 @@ ns.RegisterModule("procs", {
             inCombat = UnitAffectingCombat("player")
             refresh(false)
         else
-            active, preview = {}, nil
+            active, overlayActive, preview = {}, {}, nil
             if anchor then anchor:Hide() end
             if window then window:Hide() end
         end

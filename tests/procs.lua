@@ -366,12 +366,91 @@ assert(partialCard.timer.text == "4.0" and partialCard.stack.text == "",
     "indexable marked tables retain readable expiry even when their identity and stacks are secret")
 
 C_UnitAuras.GetAuraDataByIndex = function() return nil end
+C_UnitAuras.GetPlayerAuraBySpellID = nil
+C_UnitAuras.GetAuraDataBySpellName = nil
 event("UNIT_AURA", "player")
 assert(not anchor:IsShown(), "empty scan clears restricted and readable cards")
 C_UnitAuras = nil
 UnitBuff = function() return secret end
 event("UNIT_AURA", "player")
 assert(not anchor:IsShown(), "secret legacy name does not produce an alert")
-canaccessvalue, issecretvalue, issecrettable, canaccesstable = nil, nil, nil, nil
 report("Proc Alerts runtime: restricted aura scans, ID and name fallback, secret fields, and empty results passed")
+
+local direct = aura(135700, secret, 9, 2)
+C_UnitAuras = {
+    GetAuraDataByIndex = function() end,
+    GetPlayerAuraBySpellID = function(id)
+        if id == 135700 then return direct end
+    end,
+}
+event("UNIT_AURA", "player")
+local directCard = assert(find("FontString", "Clearcasting"),
+    "a readable empty index must still query the Feral Clearcasting ID").parent
+assert(directCard.timer.text == "9" and directCard.stack.text == "2")
+local unrelated = aura(100, "Unrelated Buff", 12)
+C_UnitAuras.GetAuraDataByIndex = function(_, index) if index == 1 then return unrelated end end
+event("UNIT_AURA", "player")
+assert(find("FontString", "Clearcasting"), "a populated, readable index can still omit the proc")
+direct = nil
+event("UNIT_AURA", "player")
+assert(not anchor:IsShown())
+
+local added = aura(135700, secret, 6, 3)
+event("UNIT_AURA", "target", { addedAuras = { added } })
+event("UNIT_AURA", "player", secretTable)
+event("UNIT_AURA", "player", { addedAuras = secretTable })
+assert(not anchor:IsShown(), "ignore other units and inaccessible delta tables")
+event("UNIT_AURA", "player", { addedAuras = { secretTable, added } })
+local addedCard = assert(find("FontString", "Clearcasting")).parent
+assert(addedCard.timer.text == "6" and addedCard.stack.text == "3")
+event("UNIT_AURA", "player", { addedAuras = {} })
+assert(not anchor:IsShown())
+report("Proc Alerts runtime: readable index gaps, Feral Clearcasting ID and secret-safe added aura deltas passed")
+
+settings.playSound = true
+local oldSounds = sounds
+C_UnitAuras.GetAuraDataByIndex = function() end
+event("SPELL_ACTIVATION_OVERLAY_SHOW", secret)
+assert(not anchor:IsShown())
+event("SPELL_ACTIVATION_OVERLAY_SHOW", 135700)
+local overlayCard = assert(find("FontString", "Clearcasting")).parent
+assert(overlayCard.timer.text == "" and overlayCard.stack.text == "" and sounds == oldSounds + 1)
+C_UnitAuras.GetAuraDataByIndex = function() return secretTable end
+event("UNIT_AURA", "player")
+event("SPELL_ACTIVATION_OVERLAY_HIDE", secret)
+event("SPELL_ACTIVATION_OVERLAY_HIDE", 12536)
+assert(find("FontString", "Clearcasting") and sounds == oldSounds + 1)
+local actual = aura(135700, secret, 4, 3)
+C_UnitAuras.GetAuraDataByIndex = function(_, index) if index == 1 then return actual end end
+event("UNIT_AURA", "player")
+assert(overlayCard.timer.text == "4.0" and overlayCard.stack.text == "3" and sounds == oldSounds + 1)
+advance(4)
+assert(find("FontString", "Clearcasting") and overlayCard.timer.text == "" and overlayCard.stack.text == "")
+event("SPELL_ACTIVATION_OVERLAY_HIDE", 135700)
+assert(not anchor:IsShown(), "hiding the overlay clears the fallback after the readable aura expires")
+
+local oldSpellInfo = C_Spell.GetSpellInfo
+C_Spell.GetSpellInfo = function(id)
+    if id == 167204 then return { name = "Clearcasting" } end
+    if id == 167205 then return secretTable end
+end
+local oldLegacy = GetSpellInfo
+GetSpellInfo = function(id) if id == 167205 then return "Predatory Strikes" end end
+event("SPELL_ACTIVATION_OVERLAY_SHOW", 167204)
+event("SPELL_ACTIVATION_OVERLAY_SHOW", 167205)
+assert(find("FontString", "Clearcasting") and find("FontString", "Predator's Swiftness"))
+event("SPELL_ACTIVATION_OVERLAY_HIDE")
+assert(not anchor:IsShown())
+C_Spell.GetSpellInfo, GetSpellInfo = oldSpellInfo, oldLegacy
+
+event("SPELL_ACTIVATION_OVERLAY_SHOW", 135700)
+cmd("disable procs")
+event("SPELL_ACTIVATION_OVERLAY_SHOW", 135700)
+cmd("enable procs")
+assert(not anchor:IsShown())
+event("SPELL_ACTIVATION_OVERLAY_SHOW", 135700)
+cmd("procs reset")
+assert(not anchor:IsShown())
+canaccessvalue, issecretvalue, issecrettable, canaccesstable = nil, nil, nil, nil
+report("Proc Alerts runtime: in-combat overlay fallback, readable aura priority, hide, disable and reset passed")
 print = report
