@@ -17,12 +17,19 @@ local spells = {
     [55728] = { name = "Scorpid Poison", interval = 2, stacks = 5, auraOnly = true },
     [1943] = { name = "Rupture", interval = 2, finisher = true }, [8050] = { name = "Flame Shock" },
     [133] = { name = "Fireball", interval = 2, travel = 1.5 }, [11366] = { name = "Pyroblast", travel = 1.5 },
+    [9007] = { name = "Pounce Bleed", auraOnly = true },
 }
 local names = { ["Bane of Agony"] = spells[980], ["Bane of Doom"] = spells[603] }
 for _, spell in pairs(spells) do names[spell.name] = spell end
 local schools = { Holy = 2, Fire = 4, Nature = 8, Frost = 16, Shadow = 32, Arcane = 64, Frostfire = 20 }
 local targets, casts, recentHits = {}, {}, {}
 local pounceBleeds = { [9007] = true, [9824] = true, [9826] = true }
+local learned, meter = {}, nil
+local amps, buffs, amplify = {}, {}, nil
+local combo, lastBuilder = 0, nil
+local curseRanks = { [440892] = 4, [1311676] = 6, [1311677] = 8, [1311680] = 10 }
+local replacesCurse = { ["Curse of Weakness"] = true, ["Curse of Recklessness"] = true,
+    ["Curse of Tongues"] = true, ["Curse of Exhaustion"] = true }
 
 local function isSecret(value)
     return not ns.CanAccess(value)
@@ -60,7 +67,7 @@ local function unitKey(unit)
 end
 
 local function definition(id, name)
-    local spell = spells[id] or names[name]
+    local spell = pounceBleeds[id] and spells[9007] or spells[id] or names[name]
     if spell or not name or not C_Spell then return spell end
     for baseID, candidate in pairs(spells) do
         if read(C_Spell.GetSpellName, baseID) == name then return candidate end
@@ -83,13 +90,13 @@ local function describe(id, points)
     text = text:gsub("(%d),(%d%d%d)%f[^%d]", "%1%2"):gsub("(%d),(%d%d%d)%f[^%d]", "%1%2")
     local total, school, duration, interval
     if spell.finisher then
-        local best
+        local rows, highest = {}, 0
         for p, damage, seconds in text:gmatch("(%d+) points?%s*:%s*(%d+) damage over (%d+%.?%d*) sec") do
             p = tonumber(p)
-            if p <= (points or 1) and (not best or p > best) then
-                best, total, school, duration = p, tonumber(damage), 1, tonumber(seconds)
-            end
+            rows[p], highest = { tonumber(damage), tonumber(seconds) }, math.max(highest, p)
         end
+        local row = rows[math.min(points or 1, highest)] or rows[highest]
+        if row then total, school, duration = row[1], 1, row[2] end
     else
         for damage, words, seconds in text:gmatch("(%d+)%s*([%a ]-)%s*damage over (%d+%.?%d*) sec") do
             total, school, duration = tonumber(damage), schoolOf(words), tonumber(seconds)
@@ -117,9 +124,19 @@ local function makeDot(id, points, start, duration, stacks)
     if not spell then return end
     local ticks = math.max(1, math.floor(baseDuration / interval + 0.5))
     duration = duration or baseDuration
+    local tickKey = not spell.finisher and id or points and points > 0 and id .. "x" .. points or nil
+    local class = UnitClass and select(2, UnitClass("player"))
+    local talent = not isSecret(class) and class == "DRUID" and school == 1
+        and 1 + 0.03 * ns.KillIndicatorBite.talentRank("Rend and Tear") or 1
     return { id = id, spell = spell, school = school, points = points, start = start, interval = interval,
         expires = start + duration, ticks = math.max(1, math.floor(duration / interval + 0.5)),
-        baseTick = total / ticks, stacks = stacks or 1, seen = 0 }
+        baseTick = total / ticks, stacks = stacks or 1, seen = 0, tickKey = tickKey, learned = learned[tickKey],
+        talent = talent, tickSum = 0, normals = 0 }
+end
+
+function Dots.init(data)
+    data.dotTicks = data.dotTicks or {}
+    learned = data.dotTicks
 end
 
 local function playerAuras(unit)
@@ -150,12 +167,16 @@ function Dots.sync(unit)
             local spell = definition(id, read(C_Spell and C_Spell.GetSpellName, id))
             local previous = spell and old[spell]
             local stacks = math.max(1, number(aura.applications) or 1)
-            if previous and previous.id == id and previous.confirmed and previous.expires == expires and previous.stacks == stacks then
+            if previous and previous.id == id and previous.auraExpires == expires and previous.stacks == stacks then
                 updated[spell] = previous
             elseif spell then
                 local dot = makeDot(id, previous and previous.points, expires - duration, duration, stacks)
                 if dot then
-                    dot.confirmed = true
+                    dot.confirmed, dot.auraExpires, dot.key = true, expires, key
+                    if previous and previous.id == id and not previous.auraExpires then
+                        dot.talent, dot.learned = previous.talent, previous.learned
+                        dot.tickSum, dot.normals, dot.meterCast = previous.tickSum, previous.normals, previous.meterCast
+                    end
                     updated[spell] = dot
                 end
             end
@@ -190,9 +211,49 @@ function Dots.sent(name, castGUID, spell)
     if isSecret(name) then name = nil end
     local key, unit = castTarget(name)
     if unit and not read(UnitCanAttack, "player", unit) then key = nil end
-    local points = number(read(UnitPower, "player", 4))
+    local points = number(read(GetComboPoints, "player", unit)) or number(read(UnitPower, "player", 4))
     casts[castGUID] = { key = key, unit = unit, points = points and points > 0 and points or nil, time = GetTime() }
     if key and key == unitKey("target") then ns.KillIndicatorBite.sent(castGUID, spell, "target") end
+end
+
+local function castModifiers(id, name, desc, key, now)
+    if not name then return 1 end
+    local class = UnitClass and select(2, UnitClass("player"))
+    if isSecret(class) then return 1 end
+    local bonus = 1
+    local agony = names[name] == spells[980]
+    if class == "WARLOCK" then
+        if name == "Amplify Curse" then amplify = now + 30 end
+        if agony or name == "Curse of Weakness" or name == "Curse of Exhaustion" then
+            if agony and amplify and amplify >= now then bonus = 1.5 end
+            amplify = nil
+        end
+        if key and name == "Curse of the Elements" then
+            local pct = tonumber(desc and desc:match("damage taken by (%d+)%%")) or curseRanks[id] or 4
+            local last = amps[key]
+            if last then last.previous = nil end
+            amps[key] = { factor = 1 + pct / 100, start = now, expires = now + 300, previous = last }
+        elseif key and replacesCurse[name] then
+            local last = amps[key]
+            if last then last.previous = nil end
+            amps[key] = { factor = 1, start = now, expires = now + 300, previous = last }
+        end
+        local school = name == "Conflagrate" and 32 or name == "Shadowburn" and 4
+        if school then
+            buffs[school] = { factor = 1 + 0.04 * ns.KillIndicatorBite.talentRank("Shadow and Flame"), expires = now + 20 }
+            if name == "Conflagrate" and targets[key] then targets[key][spells[348]] = nil end
+        end
+    end
+    return bonus
+end
+
+local function upfront(desc)
+    local clause
+    for at in desc:gmatch("()%d+[%a ]-damage over %d") do clause = at end
+    if not clause then return 0 end
+    local head = desc:sub(1, clause - 1)
+    local lo, hi = head:match("(%d+) to (%d+)")
+    return lo and (tonumber(lo) + tonumber(hi)) / 2 or tonumber(head:match("(%d+)[^%d]-damage")) or 0
 end
 
 function Dots.cast(castGUID, id)
@@ -200,14 +261,34 @@ function Dots.cast(castGUID, id)
     local cast = castGUID and casts[castGUID]
     if castGUID then casts[castGUID] = nil end
     local key = cast and cast.key or not cast and unitKey("target")
-    if not key then return end
+    local now = GetTime()
+    local name = read(C_Spell and C_Spell.GetSpellName, id)
+    local desc = read(C_Spell and C_Spell.GetSpellDescription, id)
+    local multiplier = castModifiers(id, name, desc, key, now)
+    if not key then
+        if meter then meter[id] = { invalid = true } end
+        return
+    end
     local unit = cast and cast.unit or "target"
     local stillOnUnit = unit and unitKey(unit) == key
     if not cast and not read(UnitCanAttack, "player", unit) then return end
     if key == unitKey("target") then ns.KillIndicatorBite.cast(id) end
-    local now = GetTime()
-    local dot = makeDot(id, cast and cast.points, now)
+    local points = cast and cast.points
+    local spell = definition(id, name)
+    local measuredPoints = points and points > 0
+    if spell and spell.finisher or desc and desc:find("Finishing move", 1, true) then
+        points = measuredPoints and points or (combo > 0 and combo or nil)
+        combo, lastBuilder = 0, nil
+    elseif desc and key == unitKey("target") then
+        local award = tonumber(desc:match("Awards (%d+) combo point"))
+        if award then
+            lastBuilder = { key = key, time = now, before = combo }
+            combo = math.min(5, combo + award)
+        end
+    end
+    local dot = makeDot(id, points, now)
     if not dot or dot.spell.auraOnly then return end
+    dot.key, dot.talent, dot.applied = key, dot.talent * multiplier, now
     local active = targets[key] or {}
     local previous = active[dot.spell]
     local _, class
@@ -217,18 +298,43 @@ function Dots.cast(castGUID, id)
         dot.stacks = math.min(dot.spell.stacks, previous.stacks + 1)
         local elapsed = math.max(previous.seen, math.floor((now - previous.start) / previous.interval))
         dot.start = previous.start + elapsed * previous.interval
-        dot.ticks = math.floor((dot.expires - dot.start) / dot.interval)
+        dot.expires = dot.start + dot.ticks * dot.interval
+        dot.tickSum, dot.normals, dot.learned = previous.tickSum, previous.normals, previous.learned
+        dot.previous = previous
+        previous.previous = nil
     end
     local readable = stillOnUnit and playerAuras(unit)
     dot.pending = readable and now + (dot.spell.travel or 0.5) or nil
+    if meter then
+        local entry = meter[id] or { key = dot.tickKey, direct = 0, factors = 0, count = 0, base = dot.baseTick }
+        meter[id] = entry
+        if not dot.tickKey or dot.spell.finisher and not measuredPoints or entry.key ~= dot.tickKey
+            or dot.spell.stacks or dot.normals > 0 or previous and previous.meterCast ~= entry then entry.invalid = true end
+        local clean = desc:gsub("(%d),(%d%d%d)%f[^%d]", "%1%2"):gsub("(%d),(%d%d%d)%f[^%d]", "%1%2")
+        if not dot.spell.finisher then entry.direct = (entry.direct or 0) + upfront(clean) end
+        dot.meterCast = entry
+    end
     active[dot.spell], targets[key] = dot, active
 end
 
-local function tickFactor(dot, index)
-    if not dot.spell.ramp then return 1 end
-    if index <= dot.ticks / 3 then return 0.5 end
-    if index > dot.ticks * 2 / 3 then return 1.5 end
-    return 1
+local function tickFactor(dot, index, when)
+    local shape = dot.spell.ramp and math.ceil(index * 12 / dot.ticks) or 0
+    local factor = dot.stacks * dot.talent
+    if shape > 0 and shape <= 4 then factor = factor * 0.5
+    elseif shape > 8 then factor = factor * 1.5 end
+    local amp, buff = amps[dot.key], buffs[dot.school]
+    if dot.school ~= 1 and amp and when <= amp.expires then factor = factor * amp.factor end
+    if buff and when <= buff.expires then factor = factor * buff.factor end
+    return factor
+end
+
+local function expectedTick(dot)
+    if dot.normals > 0 then return dot.tickSum / dot.normals end
+    return dot.learned or learned[dot.tickKey] or dot.baseTick
+end
+
+local function saveTick(dot)
+    if dot.tickKey then learned[dot.tickKey] = math.floor(expectedTick(dot) * 10 + 0.5) / 10 end
 end
 
 local misses = { MISS = true, RESIST = true, IMMUNE = true, DODGE = true, PARRY = true, EVADE = true }
@@ -238,44 +344,86 @@ function Dots.hit(unit, action, flag, amount, school)
     if not school then return end
     local key = unitKey(unit)
     local active = key and targets[key]
-    if not active then return end
+    if not key then return end
     local now = GetTime()
     if misses[action] then
-        for spell, dot in pairs(active) do
-            if not dot.confirmed and dot.school == school and now - dot.start <= (spell.travel or 0.4) then active[spell] = nil end
+        if school == 1 and lastBuilder and lastBuilder.key == key and now - lastBuilder.time <= 0.4 then
+            combo, lastBuilder = lastBuilder.before, nil
+        end
+        local amp = amps[key]
+        if amp and school == 32 and now - amp.start <= 0.4 then amps[key] = amp.previous end
+        for spell, dot in pairs(active or {}) do
+            if not dot.confirmed and dot.school == school and now - (dot.applied or dot.start) <= (spell.travel or 0.4) then
+                if dot.meterCast then dot.meterCast.invalid = true end
+                active[spell] = dot.previous
+            end
         end
         return
     end
+    if not active then return end
     if action ~= "WOUND" and action ~= "ABSORB" then return end
     amount = number(amount)
     local last = recentHits[key]
     if last and last.unit ~= unit and last.school == school and last.amount == amount and now - last.time < 0.05 then return end
     recentHits[key] = { unit = unit, time = now, school = school, amount = amount }
-    local normal = not isSecret(flag) and flag ~= "CRITICAL"
-    local best, bestIndex, bestScore
+    local readableFlag = not isSecret(flag)
+    local crit = readableFlag and flag == "CRITICAL"
+    if amount and amount > 0 and action == "WOUND" and readableFlag and not crit then
+        for _, dot in pairs(active) do
+            local tick = dot.lastNormal
+            if dot.school == school and tick and now - tick.at <= 0.2
+                and math.abs(amount - tick.reference) < math.abs(tick.amount - tick.reference) then
+                dot.tickSum = dot.tickSum + (amount - tick.amount) / tick.factor
+                tick.amount = amount
+                saveTick(dot)
+                return
+            end
+        end
+    end
+    local best, bestIndex, bestScore, ambiguous
     for _, dot in pairs(active) do
-        if not dot.pending and dot.school == school then
-            local index = math.floor((now - dot.start) / dot.interval + 0.5)
-            local delta = now - (dot.start + index * dot.interval)
-            local window = index == 1 and not dot.confirmed and dot.spell.travel or 0.35
+        if dot.school == school and now <= dot.expires + 0.45 then
+            local start = dot.start
+            if dot.seen == 0 and not dot.confirmed and dot.spell.travel then
+                start = start + math.max(0, math.min(dot.spell.travel, now - start - dot.interval))
+            end
+            local index = math.floor((now - start) / dot.interval + 0.5)
+            local delta = now - (start + index * dot.interval)
+            local window = dot.seen > 0 and 0.25 or 0.45
             if index > dot.seen and index <= dot.ticks and math.abs(delta) <= window then
-                local expected = (dot.tick or dot.baseTick) * dot.stacks * tickFactor(dot, index)
-                local relative = amount and amount > 0 and math.abs(amount / expected - 1) or 0
-                if relative <= (dot.tick and 0.25 or 0.65) or not normal then
-                    local score = math.abs(delta) + relative
+                local expected = expectedTick(dot) * tickFactor(dot, index, now)
+                local known = dot.normals > 0 or dot.learned or learned[dot.tickKey]
+                local error = amount and math.abs(amount - expected) or 0
+                local plausible = not known or not amount or action == "ABSORB"
+                    or crit and amount >= expected * 1.3 - 1 and amount <= expected * 2.3 + 1
+                    or not crit and error <= math.max(1, expected * (dot.normals > 0 and 0.25 or 0.30))
+                if plausible then
+                    local score = math.abs(delta) + (amount and not crit and error / expected or 0)
+                    if best then ambiguous = true end
                     if not bestScore or score < bestScore then best, bestIndex, bestScore = dot, index, score end
                 end
             end
         end
     end
     if not best then return end
-    best.seen = bestIndex
-    if not best.confirmed and bestIndex == 1 and best.spell.travel then
-        local delay = math.max(0, now - best.start - best.interval)
-        best.start, best.expires = best.start + delay, best.expires + delay
+    local entry, factor = best.meterCast, tickFactor(best, bestIndex, now)
+    if entry then
+        if action ~= "WOUND" or not readableFlag or amount or ambiguous or bestIndex > best.seen + 1 then
+            entry.invalid = true
+        elseif not entry.invalid then
+            entry.factors, entry.count = entry.factors + factor * (crit and (best.school == 1 and 2 or 1.5) or 1), entry.count + 1
+        end
     end
-    if action == "WOUND" and amount and amount > 0 and normal then
-        best.tick = amount / (best.stacks * tickFactor(best, bestIndex))
+    if not best.confirmed and (amount or best.school ~= 1) then
+        best.start = now - bestIndex * best.interval
+        best.expires = best.start + best.ticks * best.interval
+    end
+    best.pending, best.seen, best.lastNormal = nil, bestIndex, nil
+    if action == "WOUND" and amount and amount > 0 and readableFlag and not crit and not ambiguous then
+        best.lastNormal = { at = now, amount = amount, factor = factor,
+            reference = (best.normals > 0 and expectedTick(best) or best.learned or best.baseTick) * factor }
+        best.tickSum, best.normals = best.tickSum + amount / factor, best.normals + 1
+        saveTick(best)
     end
 end
 
@@ -286,7 +434,7 @@ function Dots.total(unit, now)
         if not dot.pending and now < dot.expires then
             local elapsed = math.max(dot.seen, math.floor((now - dot.start) / dot.interval))
             for i = elapsed + 1, dot.ticks do
-                total = total + (dot.tick or dot.baseTick) * dot.stacks * tickFactor(dot, i)
+                total = total + expectedTick(dot) * tickFactor(dot, i, dot.start + i * dot.interval)
             end
         end
     end
@@ -311,12 +459,12 @@ function Dots.nextUpdate(now)
     local nextAt
     for key, active in pairs(targets) do
         for spell, dot in pairs(active) do
-            local expires = dot.pending or dot.expires
+            local expires = dot.pending or dot.expires + 0.45
             if now >= expires then
                 active[spell] = nil
             else
                 local tick = dot.start + (math.max(dot.seen, math.floor((now - dot.start) / dot.interval)) + 1) * dot.interval
-                local at = dot.pending and expires or math.min(expires, tick)
+                local at = dot.pending and expires or math.min(expires, tick > now and tick or expires)
                 nextAt = nextAt and math.min(nextAt, at) or at
             end
         end
@@ -331,9 +479,30 @@ end
 function Dots.remove(unit)
     if isSecret(unit) or type(unit) ~= "string" then return end
     local key = unit == "target" and unit or "plate:" .. unit
-    targets[key], recentHits[key] = nil, nil
+    targets[key], recentHits[key], amps[key] = nil, nil, nil
+    if unit == "target" then combo, lastBuilder = 0, nil end
 end
 
 function Dots.reset()
     targets, casts, recentHits = {}, {}, {}
+    amps, buffs, amplify, combo, lastBuilder, meter = {}, {}, nil, 0, nil, nil
+end
+
+function Dots.startFight(enabled)
+    meter = enabled and {} or nil
+end
+
+function Dots.finishFight()
+    local completed = meter
+    meter = nil
+    return completed
+end
+
+function Dots.learn(entry, actual, overkill)
+    if not entry or entry.invalid or entry.count < 2 or not actual or overkill ~= 0 then return end
+    local sample = (actual - entry.direct) / entry.factors
+    if sample >= entry.base * 0.4 and sample <= entry.base * 4 then
+        local old = learned[entry.key]
+        learned[entry.key] = math.floor((old and (old * 4 + sample * entry.count) / (4 + entry.count) or sample) * 10 + 0.5) / 10
+    end
 end

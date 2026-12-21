@@ -1974,7 +1974,7 @@ local function testKillIndicator()
     event("UNIT_COMBAT", "nameplate1", "WOUND", "", 12, 64)
     projection(targetOverlay, 56, 80, 100, false)
     cast(8921, first)
-    projection(targetOverlay, 56, 80, 100, false)
+    projection(targetOverlay, 68, 80, 100, false)
     now = 115
     assert(wake.at <= now and not wake.cancelled)
     wake.run()
@@ -2223,6 +2223,64 @@ local function testKillIndicator()
     assert(settings.biteRatios[key].weight == 10 and settings.biteRatios[key].ratio > firstRatio.ratio,
         "correction converges with capped weight")
     print("Mock runtime: Bite AP cache, talents, armor, and eligible crit-normalized meter correction passed")
+    local dots = ns.KillIndicatorDots
+    second.auras, class = nil, "WARLOCK"
+    dots.reset()
+    spells[348] = { "Immolate", "Burns for 50 Fire damage and an additional 100 Fire damage over 15 sec." }
+    local getMeter = C_DamageMeter.GetCombatSessionSourceFromID
+    C_DamageMeter.GetCombatSessionSourceFromID = function()
+        return { combatSpells = { { spellID = 348, totalAmount = 110, overkillAmount = 0 } } }
+    end
+    event("PLAYER_REGEN_DISABLED")
+    cast(348, second)
+    now = now + 3
+    event("UNIT_COMBAT", "target", "WOUND", "", secret, 4)
+    now = now + 3
+    event("UNIT_COMBAT", "target", "WOUND", "", secret, 4)
+    sessions[#sessions + 1] = { sessionID = 9 + #sessions }
+    event("PLAYER_REGEN_ENABLED")
+    assert(settings.dotTicks[348] == 30, "hidden ticks learn periodic damage after subtracting the upfront hit")
+    C_DamageMeter.GetCombatSessionSourceFromID = getMeter
+    dots.reset()
+    cast(348, second)
+    assert(dots.total("target", now) == 150, "learned sizes survive tracking resets")
+    spells[109348] = { "Immolate", "Burns for 50 Fire damage and an additional 200 Fire damage over 15 sec." }
+    cast(109348, second)
+    assert(dots.total("target", now) == 200, "learning doesn't cross spell ranks")
+
+    dots.reset()
+    spells[1311677] = { "Curse of the Elements", "Increases Magic damage taken by 8%." }
+    spells[980] = { "Curse of Agony", "Causes 1,200 Shadow damage over 24 sec." }
+    cast(1311677, second)
+    cast(980, second)
+    assert(dots.total("target", now) == 1296)
+    now = now + 2
+    event("UNIT_COMBAT", "target", "WOUND", "", secret, 32)
+    assert(dots.total("target", now) == 1242, "Agony's opening tick is half strength, including Curse of the Elements")
+
+    dots.reset()
+    class, combo = "DRUID", secret
+    cast(1822, second)
+    cast(1822, second)
+    cast(1822, second)
+    cast(1079, second)
+    assert(dots.total("target", now) == 54, "three counted builders select the three-point Rip row")
+
+    dots.reset()
+    cast(1978, second)
+    now = now + 3.75
+    event("UNIT_COMBAT", "target", "WOUND", "", 10, 8)
+    assert(dots.total("target", now) == 40)
+    now = now + 2.5
+    assert(dots.total("target", now) == 40, "a late projectile tick shifts the rest of the schedule")
+    spells[172][2] = "Causes 60 Shadow damage over 18 sec."
+    cast(172, second)
+    now = now + 3
+    event("UNIT_COMBAT", "target", "WOUND", "", 100, 32)
+    now = now + 0.1
+    event("UNIT_COMBAT", "target", "WOUND", "", 12, 32)
+    assert(settings.dotTicks[172] == 12, "a closer same-school hit corrects a mistaken tick in the same slot")
+    print("Mock runtime: DoT meter calibration, rank isolation, Agony, counted Rip and projectile timing passed")
     SlashCmdList.BLIPKIT("disable killindicator")
     assert(not euiTargetOverlay.shown and not euiPlateOverlay.shown)
     SlashCmdList.BLIPKIT("enable killindicator")

@@ -345,6 +345,7 @@ ns.RegisterModule(id, {
     init = function(data)
         settings = data
         bite.init(data)
+        dots.init(data)
         data.threshold = nil
         if data.bite == nil then data.bite = true end
     end,

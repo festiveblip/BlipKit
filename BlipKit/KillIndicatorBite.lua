@@ -13,7 +13,7 @@ local talentIDs = {
     [16861] = "Feral Aggression", [16862] = "Feral Aggression",
     [17069] = "Naturalist", [1223246] = "Rend and Tear",
 }
-local talentCaps = { ["Feral Aggression"] = 5, ["Naturalist"] = 5, ["Rend and Tear"] = 5 }
+local talentCaps = { ["Feral Aggression"] = 5, ["Naturalist"] = 5, ["Rend and Tear"] = 5, ["Shadow and Flame"] = 5 }
 local armorByLevel = { {1, 20}, {10, 518}, {20, 861}, {35, 1387}, {45, 2742}, {60, 3566}, {63, 3731} }
 
 local function read(api, ...)
@@ -47,7 +47,7 @@ function Bite.updateStats()
 end
 
 function Bite.updateTalents()
-    if not rank or not C_Traits then return end
+    if not C_Traits then return end
     local configs, ranks, seen = {}, {}, {}
     local function add(id)
         if number(id) and not seen[id] then configs[#configs + 1], seen[id] = id, true end
@@ -90,6 +90,10 @@ function Bite.updateTalents()
         end
     end
     if found then talents = ranks end
+end
+
+function Bite.talentRank(name)
+    return talents and talents[name] or 0
 end
 
 local function armorFactor(unit)
@@ -253,13 +257,14 @@ end
 
 function Bite.startFight()
     Bite.cancelFight()
-    if not rank then return end
     local before = sessionIDs()
     if before then fight = { before = before, sent = {}, casts = {}, generation = fightGeneration } end
+    ns.KillIndicatorDots.startFight(fight ~= nil)
 end
 
 function Bite.cancelFight()
     fight = nil
+    ns.KillIndicatorDots.finishFight()
     fightGeneration = (fightGeneration or 0) + 1
 end
 
@@ -315,7 +320,8 @@ local function learn(completed, crit, attempts)
         local tally = completed.casts[spellID]
         local actual = number(field(spell, "totalAmount"))
         local overkill = number(field(spell, "overkillAmount"))
-        if tally and not tally.invalid and actual and overkill == 0 and tally.expected > 0 then
+        ns.KillIndicatorDots.learn(completed.dots and completed.dots[spellID], actual, overkill)
+        if crit and tally and not tally.invalid and actual and overkill == 0 and tally.expected > 0 then
             local ratio = actual / (tally.expected * (1 + crit / 100))
             if ratio >= 0.7 and ratio <= 1.3 then
                 local key = calibrateKey(spellID, tally.bucket)
@@ -333,8 +339,11 @@ end
 function Bite.finishFight()
     local completed = fight
     fight = nil
+    local dots = ns.KillIndicatorDots.finishFight()
     local crit = number(read(GetCritChance))
-    if completed and next(completed.casts) and crit and crit >= 0 and crit <= 100 then
+    if crit and (crit < 0 or crit > 100) then crit = nil end
+    if completed and (dots and next(dots) or next(completed.casts) and crit) then
+        completed.dots = dots
         C_Timer.After(0.5, function() learn(completed, crit, 3) end)
     end
 end
