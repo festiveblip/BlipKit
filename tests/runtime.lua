@@ -36,6 +36,7 @@ do
         local frame = region()
         frame.glints = {}
         function frame:SetFrameStrata(strata)
+            self.strata = strata
             if strata == "MEDIUM" and parent == UIParent then sparklesFrame = self end
         end
         function frame:RegisterEvent(event) registered[event] = true end
@@ -245,6 +246,9 @@ local function staticPopup()
     return {
         IsVisible = function(self) return self.shown end,
         IsProtected = function(self) return self.protected end,
+        keyboardEnabled = true,
+        IsKeyboardEnabled = function(self) return self.keyboardEnabled end,
+        EnableKeyboard = function(self, enabled) self.keyboardEnabled = enabled end,
         GetScript = function(_, event) return handlers[event] end,
         SetScript = function(_, event, callback) handlers[event] = callback end,
         HookScript = function(self, event, callback)
@@ -538,16 +542,49 @@ do
     key("SPACE")
     modifier = nil
 
-    local function popupKey(popup, name, expected)
-        lastAction = nil
-        popup:GetScript("OnKeyDown")(popup, name)
-        assert(lastAction == expected, name)
+    local function showPopup(popup, shown)
+        popup.shown = shown
+        local callback = popup:GetScript(shown and "OnShow" or "OnHide")
+        if callback then callback(popup) end
     end
-    StaticPopup1.shown = true
+    local function popupKey(popup, name, expected, passThrough)
+        lastAction = nil
+        local function dialogKey()
+            if not keyboard.shown then return true end
+            scripts.OnKeyDown(keyboard, name)
+            return keyboard.propagate
+        end
+        local raised = keyboard.shown and keyboard.strata == "FULLSCREEN_DIALOG"
+        local propagate = not raised or dialogKey()
+        if propagate and popup:IsVisible() and popup:IsKeyboardEnabled() then
+            local callback = popup:GetScript("OnKeyDown")
+            if callback then callback(popup, name) end
+            propagate = false
+        end
+        if propagate and not raised then propagate = dialogKey() end
+        assert(lastAction == expected, name)
+        if passThrough ~= nil then assert(propagate == passThrough, name) end
+    end
+    assert(not StaticPopup1:GetScript("OnKeyDown"))
+    StaticPopup1.which = "INSTANCE_BOOT"
+    showPopup(StaticPopup1, true)
+    for letter in ("ESDF"):gmatch(".") do popupKey(StaticPopup1, letter, nil, true) end
+    popupKey(StaticPopup1, "SPACE", nil, true)
+    showPopup(StaticPopup1, false)
+    combat = true
+    event("PLAYER_REGEN_DISABLED")
+    showPopup(StaticPopup1, true)
+    popupKey(StaticPopup1, "E", nil, true)
+    showPopup(StaticPopup1, false)
+    combat = false
+    event("PLAYER_REGEN_ENABLED")
+    assert(StaticPopup1:IsKeyboardEnabled() and not StaticPopup1:GetScript("OnKeyDown"))
+
+    StaticPopup1.which = "CONFIRM"
     StaticPopup1Button1 = dialogButton("confirm", StaticPopup1)
-    popupKey(StaticPopup1, "SPACE", "confirm")
+    showPopup(StaticPopup1, true)
+    popupKey(StaticPopup1, "SPACE", "confirm", false)
     popupKey(StaticPopup1, "1")
-    key("SPACE")
     StaticPopup1Button1.enabled = false
     popupKey(StaticPopup1, "SPACE")
     StaticPopup1Button1.enabled = true
@@ -560,43 +597,43 @@ do
     StaticPopup1.protected = true
     popupKey(StaticPopup1, "SPACE")
     StaticPopup1.protected = false
-    StaticPopup1.shown = false
-    popupKey(StaticPopup1, "SPACE")
+    showPopup(StaticPopup1, false)
 
     local stockKeyCalls = 0
-    local function stockKeyDown() stockKeyCalls = stockKeyCalls + 1 end
-    StaticPopup1.shown = true
+    local function stockKeyDown(_, name)
+        stockKeyCalls = stockKeyCalls + 1
+        if name == "ENTER" or name == "ESCAPE" then lastAction = "stock " .. name end
+    end
     StaticPopup1:SetScript("OnKeyDown", stockKeyDown)
-    popupKey(StaticPopup1, "SPACE")
-    assert(stockKeyCalls == 1)
-    key("SPACE", "confirm")
-    local show = StaticPopup1:GetScript("OnShow")
-    show(StaticPopup1)
+    showPopup(StaticPopup1, true)
     popupKey(StaticPopup1, "SPACE", "confirm")
+    SlashCmdList.BLIPKIT("dialogkey key enter")
+    popupKey(StaticPopup1, "ENTER", "stock ENTER")
+    SlashCmdList.BLIPKIT("dialogkey key escape")
+    popupKey(StaticPopup1, "ESCAPE", "stock ESCAPE")
+    SlashCmdList.BLIPKIT("dialogkey key space")
     assert(stockKeyCalls == 2)
-    key("SPACE")
-    local handler = StaticPopup1:GetScript("OnKeyDown")
-    show(StaticPopup1)
-    assert(StaticPopup1:GetScript("OnKeyDown") == handler)
-    StaticPopup1.shown = false
+    assert(StaticPopup1:GetScript("OnKeyDown") == stockKeyDown)
+    showPopup(StaticPopup1, false)
     StaticPopup1:SetScript("OnKeyDown", nil)
-    StaticPopup1.shown = true
-    show(StaticPopup1)
+    showPopup(StaticPopup1, true)
     popupKey(StaticPopup1, "SPACE", "confirm")
-    StaticPopup1.shown = false
+    assert(not StaticPopup1:GetScript("OnKeyDown"))
+    showPopup(StaticPopup1, false)
 
-    StaticPopup4.shown = true
     local fourthButton = dialogButton("confirm4", StaticPopup4)
     function StaticPopup4:GetButton1() return fourthButton end
+    showPopup(StaticPopup4, true)
     popupKey(StaticPopup4, "SPACE", "confirm4")
-    key("SPACE")
     keyboardFocus = {}
     popupKey(StaticPopup4, "SPACE")
     keyboardFocus, modifier = nil, true
     popupKey(StaticPopup4, "SPACE")
     modifier, combat = nil, true
+    event("PLAYER_REGEN_DISABLED")
     popupKey(StaticPopup4, "SPACE")
     combat = false
+    event("PLAYER_REGEN_ENABLED")
     SlashCmdList.BLIPKIT("disable dialogkey")
     popupKey(StaticPopup4, "SPACE")
     SlashCmdList.BLIPKIT("enable dialogkey")
@@ -604,7 +641,7 @@ do
     popupKey(StaticPopup4, "SPACE")
     popupKey(StaticPopup4, "F8", "confirm4")
     SlashCmdList.BLIPKIT("dialogkey key space")
-    StaticPopup4.shown = false
+    showPopup(StaticPopup4, false)
     QuestFrameAcceptButton.shown, QuestFrameCompleteButton.shown = false, true
     QuestFrameCompleteButton.enabled = false
     key("SPACE")

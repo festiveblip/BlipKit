@@ -10,6 +10,8 @@ In WoWUp, choose **Install from URL** and enter `https://github.com/festiveblip/
 
 Open **BlipKit Settings** with `/bk` or `/blip`, by left-clicking the **BK** minimap button, or from **Options → AddOns → BlipKit**. If you use a minimap button collector such as EllesmereUI's, look for **BK** in its button group. From settings you can enable modules, change their options, open the Dungeon Browser, and use tools like marker refresh and item diagnostics. Drag the button around the map to reposition it when it's not in a collector; hide or reset it from **General**.
 
+**New in 1.3.10:** DialogKey no longer blocks movement keys when the instance removal countdown is on screen.
+
 **New in 1.3.8:** Guide Target combines Polestar, RestedXP, and normal enemy targeting on one key.
 
 **New in 1.3.6:** Kill Indicator’s Ferocious Bite estimate accounts for attack power, talents, and enemy armor.

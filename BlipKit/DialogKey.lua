@@ -231,22 +231,33 @@ local function hookLabels()
     end
 end
 
-local function popupAction(entry)
+local function popupButton(entry, index)
     local popup = entry.frame
-    if not visible(popup) or popup.IsProtected and popup:IsProtected() then return end
-    return click(popup.GetButton1 and popup:GetButton1() or _G[entry.buttonName])
+    local getter = popup["GetButton" .. index]
+    return getter and getter(popup) or _G[entry.name .. "Button" .. index]
 end
 
-local function hasPopupHook(entry)
-    return entry.keyScript and entry.frame:GetScript("OnKeyDown") == entry.keyScript
+local function popupAction(entry)
+    if not visible(entry.frame) or entry.frame:IsProtected() then return end
+    return click(popupButton(entry, 1))
 end
 
-local function action(index)
+local function visiblePopup()
     for _, entry in ipairs(popups) do
-        if visible(entry.frame) then
-            if not index and not hasPopupHook(entry) then return popupAction(entry) end
-            return
+        if visible(entry.frame) then return entry end
+    end
+end
+
+local function action(index, key)
+    local entry = visiblePopup()
+    if entry then
+        if index or key == "ESCAPE" then return end
+        local popup = entry.frame
+        if popup:GetScript("OnKeyDown") then
+            local binding = _G.GetBindingFromClick and _G.GetBindingFromClick(key)
+            if key == "ENTER" or binding == "TOGGLEGAMEMENU" or binding == "SCREENSHOT" then return end
         end
+        return popupAction(entry)
     end
     if visible(_G.QuestFrame) then
         if index then
@@ -264,10 +275,35 @@ local function action(index)
     if visible(_G.GossipFrame) then return gossip(index) end
 end
 
+local function updatePopupKeyboard(entry, enabled)
+    local popup = entry.frame
+    if popup:IsProtected() then return end
+    local passive = enabled and visible(popup) and not popup:GetScript("OnKeyDown") and not visible(popup.ExtraButton)
+    if passive then
+        for index = 1, 4 do
+            if visible(popupButton(entry, index)) then
+                passive = false
+                break
+            end
+        end
+    end
+    if passive and popup:IsKeyboardEnabled() then
+        popup:EnableKeyboard(false)
+        entry.restoreKeyboard = true
+    elseif not passive and entry.restoreKeyboard then
+        popup:EnableKeyboard(true)
+        entry.restoreKeyboard = nil
+    end
+end
+
 local function updateKeyboard()
     if not keyboard then return end
-    keyboard:SetShown(ns.IsEnabled("dialogkey") and not InCombatLockdown()
-        and (settings.key or settings.numberKeys) and true or false)
+    local moduleEnabled = ns.IsEnabled("dialogkey")
+    for _, entry in ipairs(popups) do updatePopupKeyboard(entry, moduleEnabled) end
+    local enabled = moduleEnabled and not InCombatLockdown() and (settings.key or settings.numberKeys)
+    local popup = enabled and settings.key and visiblePopup()
+    keyboard:SetFrameStrata(popup and popupAction(popup) and "FULLSCREEN_DIALOG" or "MEDIUM")
+    keyboard:SetShown(not not enabled)
 end
 
 local function canHandleKey()
@@ -285,7 +321,7 @@ local function keyDown(self, key)
         if not settings.numberKeys or not key:match("^[1-9]$") then return end
         index = tonumber(key)
     end
-    local run, target = action(index)
+    local run, target = action(index, key)
     if run then
         self:SetPropagateKeyboardInput(false)
         run(target)
@@ -297,20 +333,9 @@ local function hookPopups()
         local name = "StaticPopup" .. i
         local popup = _G[name]
         if popup then
-            local entry = { frame = popup, buttonName = name .. "Button1" }
-            popups[#popups + 1] = entry
-            local function popupKeyDown(_, key)
-                if key ~= settings.key or InCombatLockdown() or not canHandleKey() then return end
-                local run, button = popupAction(entry)
-                if run then run(button) end
-            end
-            local function hookKeyDown(self)
-                if hasPopupHook(entry) then return end
-                self:HookScript("OnKeyDown", popupKeyDown)
-                entry.keyScript = self:GetScript("OnKeyDown")
-            end
-            popup:HookScript("OnShow", hookKeyDown)
-            hookKeyDown(popup)
+            popups[#popups + 1] = { frame = popup, name = name }
+            popup:HookScript("OnShow", updateKeyboard)
+            popup:HookScript("OnHide", updateKeyboard)
         end
     end
 end
