@@ -255,8 +255,13 @@ local function addControls(id, page, settings, controls)
     elseif id == "combattext" then
         checkbox(controls, "Log Combat Text events in chat", 0, 150, function() return settings.debug end,
             ns.CombatText.SetDebug)
-        checkbox(controls, "Lock the Combat Text anchor", 0, 0, function() return settings.locked end,
-            function(checked) ns.RunCommand(checked and "combattext lock" or "combattext unlock") end)
+        local moveAnchor = place(button(controls, "", 210, function()
+            ns.RunCommand(ns.CombatText.IsAnchorUnlocked() and "ct lock" or "ct unlock")
+        end), controls, 0, 0)
+        watch(function()
+            moveAnchor.text:SetText(ns.CombatText.IsAnchorUnlocked() and "Lock the Combat Text anchor"
+                or "Unlock the Combat Text anchor")
+        end)
         place(button(controls, "Reset anchor position", 160, run("combattext reset")), controls, 0, 35)
         local caption = place(label(controls, "", nil, muted), controls, 0, 85)
         local slider = place(CreateFrame("Slider", nil, controls), controls, 0, 109)
@@ -315,6 +320,7 @@ end
 local function buildWindow()
     window = CreateFrame("Frame", "BlipKitSettingsWindow", UIParent)
     window:Hide()
+    window:SetScript("OnHide", function() ns.CombatText.SetAnchorUnlocked(false) end)
     window:SetSize(782, 502)
     window:SetPoint("CENTER")
     window:SetScale(math.min(1, UIParent:GetWidth() / 806, UIParent:GetHeight() / 526))

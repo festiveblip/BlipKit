@@ -1,6 +1,7 @@
 local _, ns = ...
 local id = "combattext"
 local settings, anchor, handle
+local unlocked = false
 local lines, free = {}, {}
 local lifetime, fadeTime, speed, maxLines = 1.8, 0.65, 44, 5
 local minFontSize, maxFontSize = 18, 32
@@ -80,9 +81,9 @@ local function placeAnchor()
 end
 
 local function updateDisplay()
-    anchor:EnableMouse(not settings.locked)
-    handle:SetShown(not settings.locked)
-    anchor:SetShown(ns.IsEnabled(id) and (not settings.locked or #lines > 0))
+    anchor:EnableMouse(unlocked)
+    handle:SetShown(unlocked)
+    anchor:SetShown(ns.IsEnabled(id) and (unlocked or #lines > 0))
 end
 
 local function layoutLines(now)
@@ -490,6 +491,19 @@ function ns.CombatText.SetDebug(enabled)
     print("BlipKit CT debug " .. (enabled and "enabled" or "disabled") .. ".")
 end
 
+function ns.CombatText.IsAnchorUnlocked()
+    return unlocked
+end
+
+function ns.CombatText.SetAnchorUnlocked(value)
+    unlocked = value and ns.IsEnabled(id) or false
+    if unlocked and not anchor then buildAnchor() end
+    if anchor then
+        updateDisplay()
+        if unlocked then anchor:Raise() end
+    end
+end
+
 local help = "combattext lock|unlock|reset|debug"
 local function command(action)
     if action == "debug" then
@@ -505,12 +519,8 @@ local function command(action)
         settings.position = nil
         if anchor then placeAnchor() end
     else
-        settings.locked = action == "lock"
-        if not settings.locked and not anchor then buildAnchor() end
-    end
-    if anchor then
-        updateDisplay()
-        if not settings.locked then anchor:Raise() end
+        ns.CombatText.SetAnchorUnlocked(action == "unlock")
+        if ns.RefreshSettings then ns.RefreshSettings() end
     end
 end
 
@@ -533,7 +543,8 @@ ns.RegisterModule(id, {
     name = "Combat Text",
     init = function(saved)
         settings = saved
-        if settings.locked == nil then settings.locked = true end
+        settings.locked = true
+        ns.CombatText.SetAnchorUnlocked(false)
         if not settings.rightLane then
             settings.position = nil
             settings.rightLane = true
@@ -543,8 +554,7 @@ ns.RegisterModule(id, {
     setEnabled = function(enabled)
         if not enabled then
             clear()
-        elseif not settings.locked then
-            command("unlock")
+            ns.CombatText.SetAnchorUnlocked(false)
         end
     end,
     help = help,
@@ -556,5 +566,4 @@ ns.OnEvent("PLAYER_LOGIN", function()
         buildAnchor()
         updateDisplay()
     end
-    if ns.IsEnabled(id) and not settings.locked then command("unlock") end
 end)

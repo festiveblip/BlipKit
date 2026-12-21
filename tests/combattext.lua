@@ -156,7 +156,7 @@ event("ADDON_LOADED", "BlipKit")
 event("PLAYER_LOGIN")
 event("PLAYER_ENTERING_WORLD")
 local settings = BlipKitDB.modules.combattext
-assert(settings.enabled and settings.locked and not anchor())
+assert(settings.enabled and settings.locked and not ns.CombatText.IsAnchorUnlocked() and not anchor())
 assert(settings.rightLane and settings.position == nil and settings.fontSize == 24, "Migrate the old point once")
 hit("target", "MISS", 1)
 hit("player", "IMMUNE", 1)
@@ -174,7 +174,7 @@ for action, label in pairs({
     hit("softenemy", action, 1)
     hit("nameplate1", action, 1)
     advance(0.1)
-    assert(result() == label and anchor().shown and not anchor().mouse, action)
+    assert(result() == label and anchor().shown and not anchor().mouse and not anchor().fonts[1].shown, action)
     advance(2)
     assert(result() == "" and not anchor().shown, "Locked text should time out and hide")
 end
@@ -394,9 +394,10 @@ advance(0.25)
 assert(count() == "", "Re-enabling does not revive the old channel")
 print("Combat Text Hurricane: localized/rank matching, per-tick visible counts, secret fields, and stop/disable passed")
 
-SlashCmdList.BLIPKIT("combattext unlock")
+SlashCmdList.BLIPKIT("ct unlock")
 local frame = anchor()
-assert(frame.shown and frame.mouse and frame.fonts[1].shown and not settings.locked)
+assert(frame.shown and frame.mouse and frame.fonts[1].shown and ns.CombatText.IsAnchorUnlocked())
+assert(settings.locked, "Unlock is session-only")
 assert(math.abs(frame.point[4] - 140) < 0.01 and frame.point[5] > 0, "Default lane is 64% across and above center")
 frame.scripts.OnDragStart(frame)
 assert(frame.moving)
@@ -406,6 +407,9 @@ assert(not frame.moving and settings.position.point == "TOPLEFT" and settings.po
     and settings.position.x == 40 and settings.position.y == -80)
 event("ADDON_LOADED", "BlipKit")
 assert(settings.position.x == 40 and settings.fontSize == 29, "Later loads preserve the new position and font size")
+assert(not ns.CombatText.IsAnchorUnlocked() and not frame.shown and not frame.mouse and not frame.fonts[1].shown,
+    "Reload locks and hides the handle without losing its position")
+SlashCmdList.BLIPKIT("ct unlock")
 SlashCmdList.BLIPKIT("combattext lock")
 assert(settings.locked and not frame.shown and not frame.mouse)
 SlashCmdList.BLIPKIT("combattext reset")
@@ -414,9 +418,10 @@ assert(math.abs(frame.point[4] - 140) < 0.01 and frame.point[5] > 0)
 print("Combat Text settings: enable/disable, lock/unlock, drag persistence, and reset passed")
 print("Combat Text lane: right-side migration, outlined fonts, sizing, upward motion, spacing and fade passed")
 
-local function reload(position)
+local function reload(position, locked, edgeSafeLane)
     ns, events, named, timers = {}, {}, {}, {}
-    BlipKitDB = { modules = { combattext = { rightLane = true, position = position, fontSize = 32 } } }
+    BlipKitDB = { modules = { combattext = { rightLane = true, position = position, fontSize = 32,
+        locked = locked, edgeSafeLane = edgeSafeLane } } }
     assert(loadfile("BlipKit/Core.lua"))("BlipKit", ns)
     assert(loadfile("BlipKit/CombatText.lua"))("BlipKit", ns)
     event("ADDON_LOADED", "BlipKit")
@@ -425,12 +430,23 @@ local function reload(position)
     return BlipKitDB.modules.combattext
 end
 
+local savedPosition = { point = "CENTER", relativePoint = "CENTER", x = 100, y = 40 }
+local legacy = reload(savedPosition, false, true)
+assert(legacy.locked and legacy.position == savedPosition and not ns.CombatText.IsAnchorUnlocked() and not anchor(),
+    "Legacy unlock must be discarded even when position migration already ran")
+SlashCmdList.BLIPKIT("ct unlock")
+assert(anchor().shown and anchor().fonts[1].shown and legacy.locked)
+assert(reload(legacy.position, legacy.locked, legacy.edgeSafeLane).position == savedPosition)
+assert(not anchor() and not ns.CombatText.IsAnchorUnlocked(), "A fresh Lua state stays locked after an explicit unlock")
+print("Combat Text anchor: legacy unlock migrated; position persists but unlock does not")
+
 for _, screen in ipairs({ { 1920, 1080, 1 }, { 1070, 1120, 0.8 } }) do
     local width, height, scale = table.unpack(screen)
     viewportWidth, viewportHeight = width / scale, height / scale
     local oldDefault = { point = "CENTER", relativePoint = "CENTER", x = viewportWidth * 0.23, y = -65 }
-    local migrated = reload(oldDefault)
+    local migrated = reload(oldDefault, false)
     assert(migrated.edgeSafeLane and migrated.position == nil and anchor().clamped, "Move the old saved default once")
+    assert(migrated.locked and not anchor().shown and not anchor().mouse and not anchor().fonts[1].shown)
     assert(math.abs(anchor():GetCenter() / viewportWidth - 0.64) < 0.001)
 
     local clipped = { point = "CENTER", relativePoint = "RIGHT", x = -10, y = 30 }
