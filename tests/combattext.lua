@@ -3,9 +3,10 @@ local now, group, hasPet = 100, false, false
 local function unexpected() error("Restricted combat value was used") end
 local poison = { __index = unexpected, __tostring = unexpected, __eq = unexpected, __add = unexpected, __lt = unexpected }
 local secret, amount = setmetatable({}, poison), setmetatable({}, poison)
+local allowAmountClassification
 issecretvalue = function(value)
-    assert(not rawequal(value, amount), "Combat Text must not inspect damage amounts")
-    return rawequal(value, secret)
+    assert(allowAmountClassification or not rawequal(value, amount), "Combat Text must not inspect damage amounts")
+    return rawequal(value, secret) or rawequal(value, amount)
 end
 
 local function noop() end
@@ -86,6 +87,9 @@ end
 C_Spell = { GetSpellName = function(id)
     if id == 16914 or id == 100200 then return "Ouragan" end
     if id == 2912 or id == 8949 then return "Feu stellaire" end
+    if id == 5176 or id == 5180 then return "Wrath" end
+    if id == 5570 or id == 24974 then return "Insect Swarm" end
+    if id == 8921 or id == 8928 then return "Moonfire" end
     return secret
 end }
 UnitChannelInfo = function() return secret, secret, secret, secret, secret end
@@ -259,6 +263,78 @@ advance(0.1)
 assert(result() == "", "Pet attacks cannot be separated")
 hasPet = false
 print("Combat Text results: ten outcomes, melee/ranged/spell correlation, aliases, and ambiguous hits passed")
+
+local function recordedHit(action, school)
+    hit("nameplate1", action, school)
+    hit("target", action, school)
+    hit("softenemy", action, school)
+end
+
+for _, grouped in ipairs({ false, true }) do
+    group = grouped
+    event("PLAYER_ENTERING_WORLD")
+    now = 604.928
+    units.target, units.focus, units.nameplate1, units.softenemy = "Mana Remnant", "Mana Remnant", "Mana Remnant", "Mana Remnant"
+    event("UNIT_SPELLCAST_SENT", "player", "Mana Remnant", "trace-wrath", 5180)
+    now = 605.408
+    event("UNIT_SPELLCAST_SUCCEEDED", "player", "trace-wrath", 5180)
+    now = 606.241
+    cast("trace-swarm", 24974, "Mana Remnant")
+    recordedHit("IMMUNE", 1)
+    advance(0.05)
+    assert(#visibleLines(false) == 1 and result() == "IMMUNE", "Same-frame Insect Swarm beats pending Wrath")
+    now = 606.974
+    recordedHit("IMMUNE", 1)
+    advance(0.05)
+    assert(#visibleLines(false) == 2, "Wrath's delayed immune remains independently attributable")
+    now = 607.782
+    cast("trace-moonfire", 8928, "Mana Remnant")
+    recordedHit("WOUND", 64)
+    advance(0.05)
+    assert(#visibleLines(false) == 2, "The recorded Moonfire landed; don't invent a miss")
+    advance(2)
+    cast("immune-moonfire", 8928, "Mana Remnant")
+    recordedHit("IMMUNE", 1)
+    advance(0.05)
+    assert(result() == "IMMUNE", "Moonfire immune without overlapping attacks")
+    advance(2)
+    event("UNIT_SPELLCAST_SENT", "player", secret, secret, 8928)
+    event("UNIT_SPELLCAST_SUCCEEDED", "player", secret, 8928)
+    recordedHit("IMMUNE", 1)
+    advance(0.05)
+    assert(result() == "IMMUNE", "Same-frame Moonfire on an unchanged hostile target with restricted identity")
+    advance(2)
+end
+group = false
+units.target, units.focus, units.nameplate1, units.softenemy = "A", "A", "A", "A"
+event("PLAYER_ENTERING_WORLD")
+print("Combat Text trace: recorded Insect Swarm/Wrath immunes and Moonfire wound, plus synthetic Moonfire immunes, solo and grouped")
+
+local chat, originalPrint = {}, print
+print = function(...) chat[#chat + 1] = table.concat({ ... }, " ") end
+SlashCmdList.BLIPKIT("ct debug")
+assert(settings.debug)
+allowAmountClassification = true
+cast("debug-moonfire", 8921)
+recordedHit("IMMUNE", 1)
+advance(0.1)
+hit("target", "MISS", 1)
+advance(0.1)
+local trace = table.concat(chat, "\n")
+assert(trace:find("UNIT_SPELLCAST_SENT Moonfire target=A", 1, true))
+assert(trace:find("UNIT_SPELLCAST_SUCCEEDED Moonfire target=A", 1, true))
+assert(trace:find("flags=<secret> amount=<secret>", 1, true))
+assert(trace:find("shown target IMMUNE matched player cast", 1, true))
+assert(trace:find("suppressed target MISS", 1, true))
+SlashCmdList.BLIPKIT("ct debug")
+assert(not settings.debug)
+allowAmountClassification = false
+local chatCount = #chat
+recordedHit("IMMUNE", 1)
+advance(2)
+assert(#chat == chatCount, "Debug off is silent")
+print = originalPrint
+print("Combat Text debug: slash toggle, safe event fields and attribution decisions passed")
 
 channel(secret)
 hit("nameplate1", "WOUND", 8)

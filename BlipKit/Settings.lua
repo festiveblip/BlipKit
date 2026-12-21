@@ -253,6 +253,8 @@ local function addControls(id, page, settings, controls)
         checkbox(controls, "Show Ferocious Bite damage", 0, 0, function() return settings.bite end,
             ns.KillIndicatorBite.setEnabled)
     elseif id == "combattext" then
+        checkbox(controls, "Log Combat Text events in chat", 0, 150, function() return settings.debug end,
+            ns.CombatText.SetDebug)
         checkbox(controls, "Lock the Combat Text anchor", 0, 0, function() return settings.locked end,
             function(checked) ns.RunCommand(checked and "combattext lock" or "combattext unlock") end)
         place(button(controls, "Reset anchor position", 160, run("combattext reset")), controls, 0, 35)

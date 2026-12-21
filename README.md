@@ -107,6 +107,8 @@ Combat Text shows likely outgoing immunities, full resists, misses, and other fa
 
 `Hurricane ~N` estimates how many enemies a tick hit, counting only enemies with visible nameplates. Enable enemy nameplates for the most useful count. Other nearby damage can affect the estimate, and enemies without visible plates aren't counted.
 
+Use `/bk ct debug` or **Log Combat Text events in chat** in the Combat Text settings to troubleshoot missing results. The trace shows casts, unit combat events, and why a result was shown or suppressed. It never prints damage amounts.
+
 Combat Text scrolls upward and fades on the right side by default. The update moves the old default and positions that would clip to the new default once; usable custom positions are kept. In `/bk → Combat Text`, you can toggle the module, change its font size, or unlock the anchor to drag it. Use **Reset anchor position** to return to the right side. The anchor commands are `/bk combattext lock`, `/bk combattext unlock`, and `/bk combattext reset`.
 
 ## Kill Indicator

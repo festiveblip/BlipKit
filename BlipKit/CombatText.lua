@@ -11,7 +11,8 @@ local colors = {
     RESIST = { 1, 0.75, 0.33 },
     MISS = { 1, 0.91, 0.68 },
 }
-local channel, tick, pending, sent
+local channel, tick, pending
+local sent = {}
 local attacks, targetVersion = {}, 0
 local tickWindow, resultWindow = 0.22, 0.05
 local hurricaneIDs = { [16914] = true, [17401] = true, [17402] = true, [27012] = true, [48467] = true }
@@ -20,7 +21,8 @@ local results = {
     BLOCK = "BLOCKED", EVADE = "EVADED", DEFLECT = "DEFLECTED", REFLECT = "REFLECTED", ABSORB = "ABSORBED",
 }
 local spellTimings = {
-    { id = 8921, window = 0.28, school = 64 },
+    { id = 8921, window = 0.28, school = 64, instant = true },
+    { id = 5570, window = 0.28, school = 8, instant = true },
     { id = 5176, window = 1.6, school = 8 },
     { id = 2912, window = 1.6, school = 64 },
 }
@@ -33,6 +35,22 @@ local function read(api, kind, ...)
     if not api then return end
     local ok, value = pcall(api, ...)
     if ok then return readable(value, kind) end
+end
+
+local function debugValue(value, typeOnly)
+    if not ns.CanAccess(value) then return "<secret>" end
+    local kind = type(value)
+    if typeOnly or (kind ~= "string" and kind ~= "number") then return kind end
+    return tostring(value)
+end
+
+local function debugLog(...)
+    print("BlipKit CT", ...)
+end
+
+local function spellLabel(spellID)
+    local getter = C_Spell and C_Spell.GetSpellName
+    return spellID and (read(getter, "string", spellID) or tostring(spellID)) or "<unknown spell>"
 end
 
 local function sameUnit(a, b)
@@ -111,7 +129,7 @@ local function applyFont(line)
 end
 
 local function createLineFont()
-    local font = anchor:CreateFontString(nil, "OVERLAY")
+    local font = anchor:CreateFontString(nil, "OVERLAY", "GameFontNormal")
     font:SetJustifyH("CENTER")
     font:SetWordWrap(false)
     font:SetShadowColor(0, 0, 0, 1)
@@ -206,22 +224,25 @@ local function spellTiming(spellID)
     local name = spellID and read(spellName, "string", spellID)
     for _, spell in ipairs(spellTimings) do
         if spellID == spell.id or (name and name == read(spellName, "string", spell.id)) then
-            return spell.window, spell.school
+            return spell.window, spell.school, spell.instant
         end
     end
     return 1.6
 end
 
-local function recordAttack(window, physical, castTarget, school)
+local function recordAttack(window, physical, castTarget, school, instant)
     local now = GetTime()
     for i = #attacks, 1, -1 do
         if now - attacks[i].at > 1.65 then table.remove(attacks, i) end
     end
-    attacks[#attacks + 1] = { at = now, window = window, physical = physical, school = school,
+    attacks[#attacks + 1] = { at = now, window = window, physical = physical, school = school, instant = instant,
         cast = castTarget, version = castTarget and castTarget.version or targetVersion }
 end
 
 local function targetsHit(candidate, hit)
+    if candidate.cast and not candidate.cast.matched then
+        return hit.unit == "target" and candidate.version == hit.version
+    end
     if candidate.cast and candidate.cast.guid and hit.guid then return candidate.cast.guid == hit.guid end
     return hit.target and candidate.version == hit.version
 end
@@ -233,20 +254,29 @@ local function matchesSchool(candidate, hit)
 end
 
 local function matchAttack(hit, requiresCast)
-    local attack
+    local attack, rank, ambiguous
     for _, candidate in ipairs(attacks) do
         local age = hit.at - candidate.at
+        local confirmed = not candidate.cast or candidate.cast.matched
         if (not requiresCast or candidate.cast)
             and age >= -resultWindow and age <= candidate.window
+            and (confirmed or (candidate.instant and math.abs(age) <= resultWindow and results[hit.action]))
             and targetsHit(candidate, hit) and matchesSchool(candidate, hit) then
-            if attack then return end
-            attack = candidate
+            local priority = candidate.instant and math.abs(age) <= resultWindow and (confirmed and 3 or 2) or 1
+            if not rank or priority > rank then
+                attack, rank, ambiguous = candidate, priority, false
+            elseif priority == rank then
+                ambiguous = true
+            end
         end
     end
+    if ambiguous then return false, "overlapping attack windows" end
     if attack and not attack.used then
         attack.used = true
-        return true
+        return true, not attack.cast and "matched player swing"
+            or (attack.cast.matched and "matched player cast" or "instant cast on current target; name hidden")
     end
+    return false, attack and "attack already accounted for" or "no matching recent attack"
 end
 
 local function flushResults(batch)
@@ -255,21 +285,32 @@ local function flushResults(batch)
     local requiresCast = read(IsInGroup, "boolean") ~= false or read(UnitExists, "boolean", "pet") ~= false
     local shown = {}
     for _, hit in ipairs(batch) do
-        if (not requiresCast and hit.channelTick and hit.plate) or matchAttack(hit, requiresCast) then
-            local label = results[hit.action]
-            if label and not shown[label] then
-                shown[label] = true
-                show(hit.action, label)
-            end
+        local matched, reason
+        if not requiresCast and hit.channelTick and hit.plate then
+            matched, reason = true, "Hurricane tick"
+        else
+            matched, reason = matchAttack(hit, requiresCast)
+        end
+        local label = results[hit.action]
+        if matched and label and not shown[label] then
+            shown[label] = true
+            show(hit.action, label)
+            if settings.debug then debugLog("shown", hit.unit, label, reason) end
+        elseif settings.debug then
+            debugLog("suppressed", hit.unit, hit.action, matched and (label and "duplicate label" or "not a miss")
+                or reason)
         end
     end
 end
 
 local function isCastTarget(guid, now)
     if not guid then return false end
-    if sent and sent.guid == guid then return true end
+    for _, cast in ipairs(sent) do
+        if cast.matched and cast.guid == guid and now - cast.at <= 6 then return true end
+    end
     for _, attack in ipairs(attacks) do
-        if not attack.used and attack.cast and attack.cast.guid == guid and now - attack.at <= attack.window then
+        if not attack.used and attack.cast and attack.cast.matched and attack.cast.guid == guid
+            and now - attack.at <= attack.window then
             return true
         end
     end
@@ -283,7 +324,10 @@ local function queueResult(unit, action, school, plate, now)
     local beat = phase and math.floor(phase + 0.5)
     local channelTick = plate and beat and beat >= 1 and math.abs(phase - beat) * channel.interval <= tickWindow
         and (school == nil or school == 8 or school == 1)
-    if not target and not channelTick and not isCastTarget(guid, now) then return end
+    if not target and not channelTick and not isCastTarget(guid, now) then
+        if settings.debug then debugLog("suppressed", unit, action, "not the target of a recent attack") end
+        return
+    end
     if not pending then
         local batch = {}
         pending = batch
@@ -295,6 +339,8 @@ local function queueResult(unit, action, school, plate, now)
             hit.channelTick = hit.channelTick or channelTick
             hit.target = hit.target or target
             hit.guid = hit.guid or guid
+            if unit == "target" then hit.unit = unit end
+            if settings.debug then debugLog("suppressed", unit, action, "same-frame duplicate") end
             return
         end
     end
@@ -318,38 +364,92 @@ local function countTarget(unit)
     tick[#tick + 1] = unit
 end
 
-ns.OnEvent("UNIT_COMBAT", function(_, unit, action, _, _, school)
-    if not ns.IsEnabled(id) then return end
+ns.OnEvent("UNIT_COMBAT", function(_, unit, action, flag, amount, school)
+    if settings and settings.debug then
+        debugLog("UNIT_COMBAT", "unit=" .. debugValue(unit), "action=" .. debugValue(action),
+            "flags=" .. debugValue(flag, true), "amount=" .. (issecretvalue and issecretvalue(amount)
+                and "<secret>" or "<not logged>"), "school=" .. debugValue(school))
+    end
+    if not ns.IsEnabled(id) then
+        if settings and settings.debug then debugLog("suppressed", "module disabled") end
+        return
+    end
     unit, action, school = readable(unit, "string"), readable(action, "string"), readable(school, "number")
-    if not unit or not (results[action] or action == "WOUND") then return end
+    if not unit or not (results[action] or action == "WOUND") then
+        if settings.debug then debugLog("suppressed", "unreadable or unsupported unit/action") end
+        return
+    end
     local plate = unit:match("^nameplate%d+$") ~= nil
-    if not plate and unit ~= "target" and unit ~= "focus" and unit ~= "softenemy" then return end
-    if not read(UnitCanAttack, "boolean", "player", unit) then return end
+    if not plate and unit ~= "target" and unit ~= "focus" and unit ~= "softenemy" then
+        if settings.debug then debugLog("suppressed", unit, action, "unsupported unit token") end
+        return
+    end
+    if not read(UnitCanAttack, "boolean", "player", unit) then
+        if settings.debug then debugLog("suppressed", unit, action, "unit not confirmed attackable") end
+        return
+    end
     if channel and plate and action == "WOUND" and (school == 8 or not school) then countTarget(unit) end
     queueResult(unit, action, school, plate, GetTime())
 end)
 
-ns.OnEvent("UNIT_SPELLCAST_SENT", function(_, unit, target, cast)
+local function resolveCastTarget(target, guid, name)
+    if not target or target == "" then return end
+    if target == guid then return true end
+    return name and target:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", ""):lower() == name:lower()
+end
+
+ns.OnEvent("UNIT_SPELLCAST_SENT", function(_, unit, target, cast, spellID)
     if not ns.IsEnabled(id) or readable(unit, "string") ~= "player" then return end
-    sent = nil
+    local hiddenTarget = not ns.CanAccess(target)
+    local debugTarget = settings.debug and debugValue(target)
     target, cast = readable(target, "string"), readable(cast, "string")
-    if target and target ~= "" and cast and target == read(UnitName, "string", "target")
-        and read(UnitCanAttack, "boolean", "player", "target") then
-        sent = { id = cast, guid = read(UnitGUID, "string", "target"), version = targetVersion }
+    spellID = readable(spellID, "number")
+    local now, guid = GetTime(), read(UnitGUID, "string", "target")
+    for i = #sent, 1, -1 do
+        if now - sent[i].at > 6 then table.remove(sent, i) end
     end
+    if settings.debug then debugLog("UNIT_SPELLCAST_SENT", spellLabel(spellID), "target=" .. debugTarget) end
+    if not (cast or spellID) then return end
+    local ok, unitName = pcall(UnitName, "target")
+    local hiddenName = ok and not ns.CanAccess(unitName)
+    local hostile = read(UnitCanAttack, "boolean", "player", "target") == true
+    sent[#sent + 1] = { id = cast, spell = spellID, at = now, name = target, guid = guid,
+        version = targetVersion, matched = hostile and resolveCastTarget(target, guid,
+            ok and readable(unitName, "string")),
+        hidden = hostile and (hiddenTarget or (hiddenName and target and target ~= "")) }
 end)
+
+local function takeCast(cast, spellID)
+    local fallback, matches
+    for i = #sent, 1, -1 do
+        local candidate = sent[i]
+        if GetTime() - candidate.at <= 6 then
+            if cast and candidate.id == cast then return table.remove(sent, i) end
+            if (not cast or not candidate.id) and spellID and candidate.spell == spellID then
+                fallback, matches = i, (matches or 0) + 1
+            end
+        end
+    end
+    if matches == 1 then return table.remove(sent, fallback) end
+end
 
 ns.OnEvent("UNIT_SPELLCAST_SUCCEEDED", function(_, unit, cast, spellID)
     if not ns.IsEnabled(id) or readable(unit, "string") ~= "player" then return end
-    if sent and sent.id == readable(cast, "string") then
-        local castTarget = sent
-        sent = nil
-        spellID = readable(spellID, "number")
-        if not isHurricane(spellID) then
-            local window, school = spellTiming(spellID)
-            recordAttack(window, false, castTarget, school)
+    spellID = readable(spellID, "number")
+    local castTarget = takeCast(readable(cast, "string"), spellID)
+    spellID = spellID or (castTarget and castTarget.spell)
+    if settings.debug then
+        debugLog("UNIT_SPELLCAST_SUCCEEDED", spellLabel(spellID), "target=" ..
+            (castTarget and (castTarget.name or (castTarget.hidden and "<secret>")) or "<unknown>"))
+    end
+    if castTarget and (castTarget.matched or castTarget.hidden) and not isHurricane(spellID) then
+        local window, school, instant = spellTiming(spellID)
+        if castTarget.matched or instant then
+            recordAttack(window, false, castTarget, school, instant)
+            return
         end
     end
+    if settings.debug then debugLog("cast not tracked", "no verified enemy destination or unsupported cast") end
 end)
 
 ns.OnEvent("PLAYER_SWING", function(_, _, swingType)
@@ -362,7 +462,6 @@ end)
 
 ns.OnEvent("PLAYER_TARGET_CHANGED", function()
     targetVersion = targetVersion + 1
-    if sent and not sent.guid then sent = nil end
 end)
 
 ns.OnEvent("UNIT_SPELLCAST_CHANNEL_START", function(_, unit, _, spellID)
@@ -386,8 +485,18 @@ ns.OnEvent("UNIT_SPELLCAST_CHANNEL_STOP", function(_, unit)
     if readable(unit, "string") == "player" then channel = nil end
 end)
 
-local help = "combattext lock|unlock|reset"
+function ns.CombatText.SetDebug(enabled)
+    settings.debug = enabled
+    print("BlipKit CT debug " .. (enabled and "enabled" or "disabled") .. ".")
+end
+
+local help = "combattext lock|unlock|reset|debug"
 local function command(action)
+    if action == "debug" then
+        ns.CombatText.SetDebug(not settings.debug)
+        if ns.RefreshSettings then ns.RefreshSettings() end
+        return
+    end
     if action ~= "lock" and action ~= "unlock" and action ~= "reset" then
         print("Usage: /bk " .. help)
         return
@@ -406,7 +515,7 @@ local function command(action)
 end
 
 local function clear()
-    channel, tick, pending, sent, attacks = nil, nil, nil, nil, {}
+    channel, tick, pending, sent, attacks = nil, nil, nil, {}, {}
     if anchor then
         for _, line in ipairs(lines) do
             line.text:Hide()
@@ -439,7 +548,7 @@ ns.RegisterModule(id, {
         end
     end,
     help = help,
-    commands = { combattext = command },
+    commands = { combattext = command, ct = command },
 })
 
 ns.OnEvent("PLAYER_LOGIN", function()
