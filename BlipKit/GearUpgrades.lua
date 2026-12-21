@@ -9,7 +9,7 @@ ns.GearUpgrades = Gear
 local db, bankOpen
 local marks, marksByLink, itemMeta = {}, {}, {}
 local ownedBySlot, prospects, scoringMode = {}, {}
-local scoringAPI, scoringLines, weaponVerdict, ownedVerdict
+local scoringAPI, scoringLines, weaponVerdict, ownedVerdict, flbComparisons
 
 function Gear.Active()
     return ns.MarkersEnabled() and ns.IsEnabled("gear")
@@ -298,7 +298,7 @@ local function refresh()
     ownedBySlot, prospects, scoringMode = {}, {}, nil
     scoringLines = Scoring.tooltipLines(scoringAPI)
     if bankOpen then scanBank() end
-    weaponVerdict, ownedVerdict = nil, nil
+    weaponVerdict, ownedVerdict, flbComparisons = nil, nil, nil
     local druid = select(2, UnitClass("player")) == "DRUID"
     local flbScores = druid and scoringAPI and type(scoringAPI.ScoreItem) == "function"
     local weapons, flbGear, flbItems = {}, {}, {}
@@ -367,7 +367,8 @@ local function refresh()
             ownedVerdict = Scoring.ownedUpgrades(scoringAPI, scoringLines, flbGear, requestItem)
         end
         if flbScores and active then
-            local winners = Scoring.flbOwned(scoringAPI, scoringLines, flbItems, requestItem)
+            local winners
+            winners, flbComparisons = Scoring.flbOwned(scoringAPI, scoringLines, flbItems, requestItem)
             for _, item in ipairs(flbItems) do
                 markOwned(item.key, item.link, winners[item.key])
             end
@@ -445,6 +446,7 @@ local function debugItem(link)
                 end
             end
         end
+        local item = (equipped or carried) and flbComparisons and flbItem(link)
         for _, spec in ipairs(Scoring.specs) do
             local line = scoringLines[spec]
             local badge, gain
@@ -460,6 +462,19 @@ local function debugItem(link)
             print(("%s [%s]: score %s, gain %s | %s"):format(spec, source,
                 value and ("%.2f"):format(value) or "unavailable", gain and ("%+.2f"):format(gain) or "unavailable",
                 badge and "badge" or "no badge"))
+            local comparison = not badge and item and line and flbComparisons[spec][item.slot]
+            if comparison then
+                local winners = {}
+                for _, winner in ipairs(comparison) do
+                    winners[#winners + 1] = ("%s %.2f [%s]"):format(winner.link, comparison.scores[winner], winner.key)
+                end
+                if #winners > 0 then
+                    print("  Best owned: " .. table.concat(winners, " + "))
+                elseif comparison.pending then
+                    local pending = comparison.pending
+                    print(("  Waiting for %s [%s]"):format(pending.link or "item:" .. pending.id, pending.key))
+                end
+            end
         end
         return
     end

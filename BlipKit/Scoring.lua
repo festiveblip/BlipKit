@@ -36,24 +36,32 @@ local function itemValue(api, item, line, request)
         score, loading = api.ScoreItem(item.link, item.hand == "off", line.index)
     end
     if loading then request(item.id) end
-    return score, loading
+    return score, loading, eligible
 end
 
 function Scoring.flbOwned(api, lines, items, request)
-    local cache = {}
-    return ns.Rules.select(items, Scoring.specs, function(item, spec)
+    local cache, comparisons = {}, {}
+    local function score(item, spec)
         local line = lines[spec]
         if not line then return -1 end
         if not item.link then return end
         local values = cache[spec]
         if not values then values = {}; cache[spec] = values end
         if not values[item.link] then
-            local score, loading = itemValue(api, item, line, request)
-            values[item.link] = { score = score, loading = loading }
+            local value, loading, gain = itemValue(api, item, line, request)
+            values[item.link] = { score = value, loading = loading, gain = gain }
         end
         local value = values[item.link]
         if not value.loading then return value.score or -1 end
-    end, true)
+    end
+    local function rank(item, spec)
+        local line = lines[spec]
+        if line and (line.compare == "bags" or line.compare == "bank") then
+            local value = cache[spec] and cache[spec][item.link]
+            return value and value.gain
+        end
+    end
+    return ns.Rules.select(items, Scoring.specs, score, true, rank, comparisons), comparisons
 end
 
 function Scoring.ownedUpgrades(api, lines, owned, request)

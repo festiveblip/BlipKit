@@ -42,7 +42,7 @@ local function choose(entries, scores, isPaired)
     return bestA, bestB
 end
 
-function Rules.best(pool, spec, score, excluded)
+function Rules.best(pool, spec, score, excluded, rank)
     local entries, scores = {}, {}
     for _, item in ipairs(pool) do
         if item ~= excluded then
@@ -54,7 +54,19 @@ function Rules.best(pool, spec, score, excluded)
             end
         end
     end
-    local a, b = choose(entries, scores, paired[pool[1] and pool[1].slot])
+    local isPaired = paired[pool[1] and pool[1].slot]
+    if rank and not isPaired then
+        local best, bestRank
+        for _, item in ipairs(entries) do
+            local value = rank(item, spec)
+            if value ~= nil and (not best or value > bestRank or value == bestRank
+                and (scores[item] > scores[best] or scores[item] == scores[best] and item.equipped and not best.equipped)) then
+                best, bestRank = item, value
+            end
+        end
+        if best then return best, nil, nil, scores end
+    end
+    local a, b = choose(entries, scores, isPaired)
     return a, b, nil, scores
 end
 
@@ -68,7 +80,7 @@ function Rules.prospectiveGain(item, value, pool, scores, baseline)
     return total - baseline
 end
 
-function Rules.select(items, specs, score, includeEquipped)
+function Rules.select(items, specs, score, includeEquipped, rank, comparisons)
     local marks, buckets = {}, {}
     for _, item in ipairs(items) do
         local pool = buckets[item.slot]
@@ -88,8 +100,10 @@ function Rules.select(items, specs, score, includeEquipped)
         specsForItem[#specsForItem + 1] = spec
     end
     for _, spec in ipairs(specs) do
-        for _, pool in pairs(buckets) do
-            local a, b = Rules.best(pool, spec, score)
+        if comparisons then comparisons[spec] = {} end
+        for slot, pool in pairs(buckets) do
+            local a, b, pending, scores = Rules.best(pool, spec, score, nil, rank)
+            if comparisons then comparisons[spec][slot] = { a, b, pending = pending, scores = scores } end
             mark(a, spec)
             mark(b, spec)
         end

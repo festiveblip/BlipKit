@@ -1132,6 +1132,54 @@ assert(output:find("BlipKit 1.1.1", 1, true) and output:find("FLB: configured", 
 assert(output:find("Feral Bear [FLB line 3 (bank)]: score 70.70, gain -1.60 | no badge", 1, true))
 print("Mock runtime: collar and shoulders use one provider; tooltip and diagnostics agree with badges")
 
+do
+    local legs, wornLegs, bankLegs = 12963, 17751, 900096
+    local itemInfo, specLines = C_Item.GetItemInfoInstant, api.GetSpecLines
+    C_Item.GetItemInfoInstant = function(id)
+        if id == legs or id == wornLegs or id == bankLegs then
+            return id, "Armor", "Leather", "INVTYPE_LEGS", nil, 4, 2
+        end
+        return itemInfo(id)
+    end
+    api.GetSpecLines = function()
+        return { { spec = "balance", compare = "worn" }, { spec = "feral", compare = "bags" } }
+    end
+    scores[legs], scores[wornLegs], scores[bankLegs] = { 20.62, 76.94 }, { 24.40, 80 }, { 1, 85 }
+    gains[legs], prospectiveGain[legs] = { -3.78, 0 }, { -3.78, 0 }
+    prospectiveGain[wornLegs], prospectiveGain[bankLegs] = { 0, -2 }, { -23.40, 2 }
+    local savedBag, savedBank, savedEquipped = bags[0][1], bags[6][1], worn[7]
+    bags[0][1], worn[7] = legs, wornLegs
+    local legsButton, legsIcons = button()
+    local function paintLegs()
+        overlay(legsButton, { bag = 0, slot = 1, info = C_Container.GetContainerItemInfo(0, 1) })
+        return shown(legsIcons)
+    end
+    local function debugLegs()
+        local messages, originalPrint = {}, print
+        _G.print = function(line) messages[#messages + 1] = line end
+        SlashCmdList.BLIPKIT("debug item:" .. legs)
+        _G.print = originalPrint
+        return table.concat(messages, "\n")
+    end
+    event("BAG_UPDATE_DELAYED")
+    assert(paintLegs() == "C", "the zero-gain Cat reference wins despite the rival's higher standalone score")
+    assert(debugLegs():find("Feral Cat [FLB line 2 (bags)]: score 76.94, gain +0.00 | badge", 1, true))
+    playerBank, bags[6][1] = true, bankLegs
+    event("BANKFRAME_OPENED")
+    event("BANKFRAME_CLOSED")
+    assert(paintLegs() == "", "a bank item with a positive Cat gain beats the bag reference")
+    assert(debugLegs():find("Best owned: item:" .. bankLegs .. " 85.00 [6:1]", 1, true))
+    bags[6][1] = savedBank
+    event("BANKFRAME_OPENED")
+    event("BANKFRAME_CLOSED")
+    bags[0][1], worn[7] = savedBag, savedEquipped
+    C_Item.GetItemInfoInstant, api.GetSpecLines = itemInfo, specLines
+    scores[legs], scores[wornLegs], scores[bankLegs] = nil, nil, nil
+    gains[legs], prospectiveGain[legs], prospectiveGain[wornLegs], prospectiveGain[bankLegs] = nil, nil, nil, nil
+    event("BAG_UPDATE_DELAYED")
+    print("Mock runtime: Blademaster Leggings earns C at 76.94 and zero Cat gain unless a bank item wins")
+end
+
 local cloak, thorn = 22269, 276337
 scores[cloak], scores[thorn] = { 0, 1, 0 }, { 0, 0, 0 }
 gains[slashers], gains[cloak], gains[thorn] = { -14.6, 0, 0 }, { -287, 0, -23.8 }, { -13.2, -12.7, -12.3 }
