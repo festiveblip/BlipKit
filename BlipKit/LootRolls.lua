@@ -2,6 +2,7 @@ local _, ns = ...
 local id = "lootrolls"
 local rolls, groups, counters, patterns = {}, {}, {}, {}
 local canAccess = ns.CanAccess
+local countSize = 13
 local buttonBadges = {
     need = { "NeedButton", 0.40, 0.96, 0.43 },
     greed = { "GreedButton", 1, 0.82, 0.35 },
@@ -51,7 +52,6 @@ local function clear(rollID)
             counter.rollID = nil
             for _, badge in pairs(counter.badges) do badge.text:Hide() end
             counter.waiting:Hide()
-            counter.backdrop:Hide()
         end
     end
     local roll = rolls[rollID]
@@ -145,9 +145,9 @@ local function chatCounts(group)
     return counts
 end
 
-local function overlayText(parent, size)
+local function overlayText(parent)
     local text = parent:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall", 7)
-    text:SetFont(STANDARD_TEXT_FONT, size, "THICKOUTLINE")
+    text:SetFont(STANDARD_TEXT_FONT, countSize, "THICKOUTLINE")
     return text
 end
 
@@ -157,20 +157,20 @@ local function setWaiting(counter, counts, group)
         if group.partial then
             if group.size > 1 then label = ("×%d"):format(group.size) end
         elseif group.size > 1 then
-            label = ("%d waiting ×%d"):format(counts.waiting, group.size)
+            label = ("%d ×%d"):format(counts.waiting, group.size)
         elseif counts.waiting > 0 then
-            label = ("%d waiting"):format(counts.waiting)
+            label = tostring(counts.waiting)
         end
     end
     local shown = label ~= nil
     local text = counter.waiting
     if shown then
-        text:SetFont(STANDARD_TEXT_FONT, 10, "THICKOUTLINE")
+        text:SetFont(STANDARD_TEXT_FONT, countSize, "THICKOUTLINE")
         text:SetText(label)
         local available = counter.timer:GetWidth() - 8
         local width = text:GetUnboundedStringWidth()
         if width > available then
-            local size = math.floor(10 * available / width)
+            local size = math.floor(countSize * available / width)
             if size >= 7 then
                 text:SetFont(STANDARD_TEXT_FONT, size, "THICKOUTLINE")
                 shown = text:GetUnboundedStringWidth() <= available
@@ -180,7 +180,6 @@ local function setWaiting(counter, counts, group)
         end
     end
     text:SetShown(shown or false)
-    counter.backdrop:SetShown(shown or false)
 end
 
 local function updateLayer(frame, counter)
@@ -234,23 +233,19 @@ local function attach(frame)
         for choice, style in pairs(buttonBadges) do
             local button = container[style[1]]
             if button then
-                local badge = overlayText(overlay, 13)
+                local badge = overlayText(overlay)
                 badge:SetPoint("BOTTOMRIGHT", button, "BOTTOMRIGHT", -1, 1)
                 badge:SetTextColor(style[2], style[3], style[4])
                 counter.badges[choice] = { button = button, text = badge }
             end
         end
-        counter.waiting = overlayText(overlay, 10)
+        counter.waiting = overlayText(overlay)
         if frame.Timer then
             counter.waiting:SetPoint("RIGHT", frame.Timer, "RIGHT", -4, 0)
         else
             counter.waiting:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", -6, 4)
         end
         counter.waiting:SetTextColor(1, 1, 1)
-        counter.backdrop = overlay:CreateTexture(nil, "OVERLAY", nil, 6)
-        counter.backdrop:SetColorTexture(0.04, 0.04, 0.05, 0.95)
-        counter.backdrop:SetPoint("TOPLEFT", counter.waiting, "TOPLEFT", -2, 0)
-        counter.backdrop:SetPoint("BOTTOMRIGHT", counter.waiting, "BOTTOMRIGHT", 2, 0)
         counters[frame] = counter
     end
     if counter.rollID and counter.rollID ~= rollID then clear(counter.rollID) end

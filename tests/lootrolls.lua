@@ -3,9 +3,9 @@ local items, groupSize, now = {}, 5, 100
 local secret = {}
 local function noop() end
 
-local function createFontString(parent, _, layer, _, sublevel)
+local function createFontString(parent, _, layer, template, sublevel)
     local text = {
-        layer = layer, sublevel = sublevel,
+        layer = layer, template = template, sublevel = sublevel,
         SetPoint = function(self, ...) self.point = { ... } end,
         SetFont = function(self, font, size, flags) self.font, self.size, self.flags = font, size, flags end,
         SetTextColor = function(self, ...) self.color = { ... } end,
@@ -31,16 +31,6 @@ CreateFrame = function(_, _, parent)
         text = {}, level = parent.level + 1, SetAllPoints = noop,
         GetFrameLevel = getLevel, SetFrameLevel = function(self, level) self.level = level end,
         CreateFontString = createFontString,
-        CreateTexture = function(self, _, layer, _, sublevel)
-            local texture = {
-                layer = layer, sublevel = sublevel,
-                SetPoint = noop, SetColorTexture = noop,
-                SetShown = function(self, shown) self.shown = shown end,
-                Hide = function(self) self.shown = false end,
-            }
-            self.backdrop = texture
-            return texture
-        end,
     }
     parent.overlay = overlay
     return overlay
@@ -77,12 +67,12 @@ local function overlays(frame)
     local buttons = frame.LootButtonContainer
     local badges, waiting = {}
     for _, badge in ipairs(frame.overlay.text) do
-        assert(badge.layer == "OVERLAY" and badge.sublevel == 7)
+        assert(badge.layer == "OVERLAY" and badge.sublevel == 7 and badge.template == "GameFontHighlightSmall")
+        assert(badge.font == STANDARD_TEXT_FONT and badge.size == 13 and badge.flags == "THICKOUTLINE")
         if badge.point[2] == frame.Timer then
             waiting = badge
         else
             assert(badge.point[1] == "BOTTOMRIGHT" and badge.point[3] == "BOTTOMRIGHT")
-            assert(badge.font == STANDARD_TEXT_FONT and badge.size == 13 and badge.flags == "THICKOUTLINE")
             for name, button in pairs(buttons) do
                 if badge.point[2] == button then
                     assert(not badges[name])
@@ -91,7 +81,7 @@ local function overlays(frame)
             end
         end
     end
-    assert(waiting and frame.overlay.backdrop.layer == "OVERLAY" and frame.overlay.backdrop.sublevel < waiting.sublevel)
+    assert(waiting)
     return badges, waiting
 end
 
@@ -133,8 +123,8 @@ GroupLootFrame2:showRoll(72)
 event("START_LOOT_ROLL", 72, 60000, 12)
 local a, aWaiting = overlays(GroupLootFrame1)
 local b, bWaiting = overlays(GroupLootFrame2)
-assert(visibleText(aWaiting) == "5 waiting" and visibleText(bWaiting) == "5 waiting")
-assert(GroupLootFrame1.overlay.level == 25 and GroupLootFrame1.overlay.backdrop.shown)
+assert(visibleText(aWaiting) == "5" and visibleText(bWaiting) == "5")
+assert(GroupLootFrame1.overlay.level == 25)
 for _, badge in pairs(a) do assert(not badge.shown) end
 assert(a.NeedButton.color[2] > a.NeedButton.color[1])
 assert(a.GreedButton.color[1] > a.GreedButton.color[2])
@@ -149,23 +139,22 @@ event("CHAT_MSG_LOOT", room .. "You passed on: " .. ring)
 event("CHAT_MSG_LOOT", "Tess automatically passed on: " .. ring .. " because she cannot loot that item.")
 event("CHAT_MSG_LOOT", secret)
 assert(visibleText(a.NeedButton) == 1 and not a.GreedButton.shown and visibleText(a.PassButton) == 3)
-assert(visibleText(aWaiting) == "1 waiting")
+assert(visibleText(aWaiting) == "1")
 assert(not b.NeedButton.shown and visibleText(b.GreedButton) == 1 and not b.PassButton.shown)
-assert(visibleText(bWaiting) == "4 waiting")
+assert(visibleText(bWaiting) == "4")
 GroupLootFrame2.LootButtonContainer.GreedButton.level = 30
 GroupLootFrame2.LootButtonContainer.GreedButton.hidden = true
 event("GROUP_ROSTER_UPDATE")
 assert(GroupLootFrame2.overlay.level == 35 and not b.GreedButton.shown)
 GroupLootFrame2.LootButtonContainer.GreedButton.hidden = false
 event("CHAT_MSG_LOOT", room .. "Jem has selected Disenchant for: " .. staff)
-assert(visibleText(b.DisenchantButton) == 1 and visibleText(bWaiting) == "3 waiting" and visibleText(b.GreedButton) == 1)
+assert(visibleText(b.DisenchantButton) == 1 and visibleText(bWaiting) == "3" and visibleText(b.GreedButton) == 1)
 groupSize = 6
 event("GROUP_ROSTER_UPDATE")
-assert(visibleText(aWaiting) == "2 waiting")
+assert(visibleText(aWaiting) == "2")
 
 event("LOOT_ROLLS_COMPLETE", 11)
 assert(not aWaiting.shown and not a.NeedButton.shown and bWaiting.shown)
-assert(not GroupLootFrame1.overlay.backdrop.shown and GroupLootFrame2.overlay.backdrop.shown)
 GroupLootFrame1:hideRoll()
 GroupLootFrame2:hideRoll()
 assert(not bWaiting.shown and not b.GreedButton.shown and not b.DisenchantButton.shown)
@@ -184,7 +173,7 @@ items[73], items[74] = ring, ring
 GroupLootFrame1:showRoll(73)
 assert(overlays(GroupLootFrame1).NeedButton == a.NeedButton)
 assert(visibleText(a.NeedButton) == 1 and not a.GreedButton.shown and visibleText(a.PassButton) == 1)
-assert(visibleText(aWaiting) == "1 waiting")
+assert(visibleText(aWaiting) == "1")
 freshDrop.rollInfos[3].state = 2
 event("LOOT_HISTORY_UPDATE_DROP", 1, 900)
 assert(visibleText(a.TransmogButton) == 1 and not aWaiting.shown)
@@ -200,7 +189,7 @@ end
 lootMessage(room .. "Mina has selected Need for: " .. ring, 91)
 event("START_LOOT_ROLL", 74, 60000, 12)
 GroupLootFrame2:showRoll(74)
-assert(visibleText(aWaiting) == "11 waiting ×2" and visibleText(bWaiting) == aWaiting.value)
+assert(visibleText(aWaiting) == "11 ×2" and visibleText(bWaiting) == aWaiting.value)
 assert(visibleText(a.NeedButton) == 1 and not a.TransmogButton.shown)
 lootMessage(room .. "Mina has selected Need for: " .. ring, 91)
 assert(visibleText(b.NeedButton) == 1)
@@ -211,12 +200,12 @@ lootMessage(room .. "Tavi passed on: " .. ring, 95)
 assert(visibleText(a.NeedButton) == 2 and visibleText(b.NeedButton) == 2)
 assert(visibleText(a.GreedButton) == 1 and visibleText(b.GreedButton) == 1)
 assert(visibleText(a.PassButton) == 1 and visibleText(b.PassButton) == 1)
-assert(visibleText(aWaiting) == "8 waiting ×2" and visibleText(bWaiting) == aWaiting.value)
-GroupLootFrame1.Timer.width = 60
+assert(visibleText(aWaiting) == "8 ×2" and visibleText(bWaiting) == aWaiting.value)
+GroupLootFrame1.Timer.width = 32
 groupSize = 1
 event("GROUP_ROSTER_UPDATE")
-assert(visibleText(aWaiting) == "0 waiting ×2" and visibleText(bWaiting) == aWaiting.value)
-assert(aWaiting.size < 10 and aWaiting:GetUnboundedStringWidth() <= 52)
+assert(visibleText(aWaiting) == "0 ×2" and visibleText(bWaiting) == aWaiting.value)
+assert(aWaiting.size < 13 and aWaiting:GetUnboundedStringWidth() <= 24)
 
 event("LOOT_ROLLS_COMPLETE", 12)
 assert(not aWaiting.shown and not bWaiting.shown and not a.NeedButton.shown and not b.NeedButton.shown)
@@ -230,7 +219,7 @@ GroupLootFrame1:hideRoll()
 GroupLootFrame2:hideRoll()
 C_LootHistory = nil
 GroupLootFrame1:showRoll(73)
-assert(visibleText(aWaiting) == "1 waiting" and not a.PassButton.shown)
+assert(visibleText(aWaiting) == "1" and not a.PassButton.shown)
 event("CANCEL_LOOT_ROLL", 73)
 assert(not aWaiting.shown)
 
