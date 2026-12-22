@@ -97,6 +97,7 @@ for _, module in ipairs({
     { "dialogkey", "DialogKey" }, { "procs", "Proc Alerts" }, { "killindicator", "Kill Indicator" },
     { "trinkets", "Trinket Menu" }, { "fishing", "Fishing" },
     { "guidetarget", "Guide Target" },
+    { "onyxia", "Onyxia Buff Alert" },
     { "combattext", "Combat Text" },
 }) do
     control(window, module[2]):Click()

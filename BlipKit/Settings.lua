@@ -208,6 +208,7 @@ local summaries = {
     dialogkey = "Use a primary key and number keys to respond to dialog choices.",
     guidetarget = "Use one key for Polestar, RestedXP, and normal enemy targeting.",
     procs = "Watch player buffs and customize how their alerts appear.",
+    onyxia = "Play a sound and show a raid warning when you gain the Onyxia world buff.",
     combattext = "See likely misses, resists, and immunities, plus estimated Hurricane hits.",
     killindicator = "Show remaining DoT damage and estimate Ferocious Bite damage.",
     trinkets = "Use or swap equipped trinkets from a movable two-slot bar.",
@@ -287,6 +288,8 @@ local function addControls(id, page, settings, controls)
             toggle = checkButton,
             input = editBox,
         })
+    elseif id == "onyxia" then
+        paragraph(controls, "The raid-warning sound plays on the Master channel. A buff you already have when you log in or reload won't trigger it.", 0)
     elseif id == "killindicator" then
         checkbox(controls, "Show Ferocious Bite damage", 0, 0, function() return settings.bite end,
             ns.KillIndicatorBite.setEnabled)

@@ -2483,6 +2483,99 @@ end
 
 testKillIndicator()
 
+local function testOnyxiaAlert()
+    local keys = { "C_UnitAuras", "UnitBuff", "PlaySound", "SOUNDKIT", "RaidNotice_AddMessage",
+        "RaidWarningFrame", "ChatTypeInfo", "canaccessvalue" }
+    local saved = {}
+    for _, key in ipairs(keys) do saved[key] = _G[key] end
+
+    local spellName = "Rallying Cry of the Dragonslayer"
+    local localized = { spellId = 22888, name = "Localized world buff" }
+    local other = { spellId = 24425, name = "Spirit of Zandalar" }
+    local opaque = {}
+    local buffs, byID, sounds, warnings = { localized }, nil, 0, 0
+    canaccessvalue = function(value) return not rawequal(value, opaque) end
+    C_UnitAuras = {
+        GetAuraDataByIndex = function(unit, index, filter)
+            assert(unit == "player" and filter == "HELPFUL")
+            return buffs[index]
+        end,
+        GetPlayerAuraBySpellID = function(id)
+            if id == 22888 then return byID end
+        end,
+    }
+    SOUNDKIT = { RAID_WARNING = 42 }
+    PlaySound = function(sound, channel)
+        assert(sound == (SOUNDKIT and 42 or 8959) and channel == "Master")
+        sounds = sounds + 1
+    end
+    RaidWarningFrame, ChatTypeInfo = {}, { RAID_WARNING = {} }
+    local function recordWarning(frame, text, color)
+        assert(frame == RaidWarningFrame and text == spellName .. " gained!" and color == ChatTypeInfo.RAID_WARNING)
+        warnings = warnings + 1
+    end
+    RaidWarningFrame.AddMessage = recordWarning
+    RaidNotice_AddMessage = nil
+    local function check(count)
+        assert(sounds == count and warnings == count, ("Expected %d alerts; got %d sounds and %d warnings")
+            :format(count, sounds, warnings))
+    end
+
+    assert(BlipKitDB.modules.onyxia.enabled)
+    event("PLAYER_ENTERING_WORLD", true, false)
+    event("UNIT_AURA", "player")
+    event("PLAYER_ENTERING_WORLD", false, true)
+    event("UNIT_AURA", "player")
+    check(0)
+
+    buffs = { other }
+    event("UNIT_AURA", "player")
+    buffs = { other, localized }
+    event("UNIT_AURA", "party1")
+    check(0)
+    event("UNIT_AURA", "player")
+    event("UNIT_AURA", "player")
+    check(1)
+
+    buffs = { opaque }
+    event("UNIT_AURA", "player")
+    buffs = { localized }
+    event("PLAYER_ENTERING_WORLD", false, false)
+    event("UNIT_AURA", "player")
+    check(1)
+
+    SlashCmdList.BLIPKIT("disable onyxia")
+    buffs = {}
+    event("UNIT_AURA", "player")
+    local named = { name = spellName }
+    buffs = { named }
+    event("UNIT_AURA", "player")
+    SlashCmdList.BLIPKIT("enable onyxia")
+    event("UNIT_AURA", "player")
+    check(1)
+
+    buffs = {}
+    event("UNIT_AURA", "player")
+    byID = localized
+    event("UNIT_AURA", "player")
+    check(2)
+
+    C_UnitAuras, SOUNDKIT = nil, nil
+    RaidWarningFrame.AddMessage, RaidNotice_AddMessage = nil, recordWarning
+    UnitBuff = function(unit, index)
+        assert(unit == "player")
+        local aura = buffs[index]
+        if aura then return aura.name, nil, nil, nil, nil, nil, nil, nil, nil, aura.spellId end
+    end
+    event("UNIT_AURA", "player")
+    buffs = { named }
+    event("UNIT_AURA", "player")
+    check(3)
+
+    for _, key in ipairs(keys) do _G[key] = saved[key] end
+    print("Mock runtime: Onyxia alert login/reload, player-only gains, ID/name matching and module toggles passed")
+end
+
 do
     local auraAPI, access = C_UnitAuras, canaccessvalue
     local secretUnit, scans = {}, 0
@@ -2497,5 +2590,7 @@ do
     assert(scans == 1, "the TOC-loaded Proc Alerts refreshes on an opaque unit token")
     C_UnitAuras, canaccessvalue = auraAPI, access
 end
+
+testOnyxiaAlert()
 
 dofile("tests/procs.lua")

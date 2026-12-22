@@ -1,9 +1,9 @@
 ## Interface: 16001
 ## AllowLoadGameType: camelot
 ## Title: BlipKit
-## Notes: Gear upgrades, TSM markers, dungeon browser, dialog keys, guide targeting, proc alerts, combat text, kill indicators, trinkets, fishing, group loot rolls, chat settings, and sparkles
+## Notes: Gear upgrades, TSM markers, dungeon browser, dialog keys, guide targeting, proc alerts, Onyxia buff alert, combat text, kill indicators, trinkets, fishing, group loot rolls, chat settings, and sparkles
 ## Author: festiveblip
-## Version: 1.3.27
+## Version: 1.3.28
 ## OptionalDeps: ForeverBiS, ForeverLevelingBiS, EllesmereUI, EllesmereUIBags, EUIStandaloneBags, TradeSkillMaster, EllesmereUINameplates, EllesmereUIUnitFrames
 ## SavedVariablesPerCharacter: BlipKitDB
 ## SavedVariables: BlipKitAccountDB
@@ -32,6 +32,7 @@ GuideTarget.lua
 Overlay.lua
 Surfaces.lua
 ProcAlerts.lua
+OnyxiaAlert.lua
 CombatText.lua
 KillIndicatorDots.lua
 KillIndicatorBite.lua
