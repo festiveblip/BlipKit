@@ -9,13 +9,19 @@ CreateFrame = function(_, _, parent)
     end
     local counter = {
         SetPoint = noop, SetHeight = noop, SetJustifyH = noop,
+        GetWidth = function() return 277 end,
         Show = function(self) self.shown = true end,
         Hide = function(self) self.shown = false end,
         CreateTexture = function() return { SetAllPoints = noop, SetColorTexture = noop } end,
         CreateFontString = function(self)
             return {
                 SetPoint = noop, SetJustifyH = noop,
-                SetText = function(_, text) self.label = text end,
+                SetFont = function(_, font, size, flags) self.font, self.size, self.flags = font, size, flags end,
+                GetUnboundedStringWidth = function() return self.measuredWidth or 0 end,
+                SetText = function(_, text)
+                    self.coloredLabel = text
+                    self.label = text:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "")
+                end,
             }
         end,
     }
@@ -53,6 +59,7 @@ GetNumGroupMembers = function() return groupSize end
 GetLootRollItemLink = function(rollID) return items[rollID] end
 issecretvalue = function(value) return rawequal(value, secret) end
 NEED, GREED, PASS, TRANSMOGRIFICATION, ROLL_DISENCHANT = "Need", "Greed", "Pass", "Transmogrification", "Disenchant"
+STANDARD_TEXT_FONT = "Fonts\\FRIZQT__.TTF"
 LOOT_ROLL_NEED = "|HlootHistory:%d|h[Loot]|h: %s has selected Need for: %s"
 LOOT_ROLL_GREED = "|HlootHistory:%1$d|h[Loot]|h: %3$s → %2$s (Greed 100%%)"
 LOOT_ROLL_PASSED = "|HlootHistory:%d|h[Loot]|h: %s passed on: %s"
@@ -76,6 +83,7 @@ GroupLootFrame2:showRoll(72)
 event("START_LOOT_ROLL", 72, 60000, 12)
 local a, b = GroupLootFrame1.counter, GroupLootFrame2.counter
 assert(a.shown and b.shown and a.label == "Need: 0   Greed: 0   Pass: 0   Waiting: 5")
+assert(a.font == STANDARD_TEXT_FONT and a.size == 13 and a.flags == "OUTLINE")
 
 event("CHAT_MSG_LOOT", room .. "Mina has selected Need for: " .. ring)
 event("CHAT_MSG_LOOT", room .. "Mina has selected Need for: " .. ring)
@@ -85,9 +93,11 @@ event("CHAT_MSG_LOOT", room .. "You passed on: " .. ring)
 event("CHAT_MSG_LOOT", "Tess automatically passed on: " .. ring .. " because she cannot loot that item.")
 event("CHAT_MSG_LOOT", secret)
 assert(a.label == "Need: 1   Greed: 0   Pass: 3   Waiting: 1", a.label)
+assert(a.coloredLabel == "|cff65f56dNeed: 1|r   |cffffd15aGreed: 0|r   |cffb1bac7Pass: 3|r   |cffffffffWaiting: 1|r")
 assert(b.label == "Need: 0   Greed: 1   Pass: 0   Waiting: 4", b.label)
 event("CHAT_MSG_LOOT", room .. "Jem has selected Disenchant for: " .. staff)
 assert(b.label == "Need: 0   Greed: 1   Pass: 0   Disenchant: 1   Waiting: 3", b.label)
+assert(b.coloredLabel:find("|cffceaaf6Disenchant: 1|r", 1, true))
 groupSize = 6
 event("GROUP_ROSTER_UPDATE")
 assert(a.label:find("Waiting: 2", 1, true))
@@ -112,8 +122,10 @@ items[73], items[74] = ring, ring
 GroupLootFrame1:showRoll(73)
 assert(a.label == "Need: 1   Greed: 0   Pass: 1   Waiting: 1", a.label)
 freshDrop.rollInfos[3].state = 2
+a.measuredWidth = 320
 event("LOOT_HISTORY_UPDATE_DROP", 1, 900)
 assert(a.label == "Need: 1   Greed: 0   Pass: 1   Transmogrification: 1   Waiting: 0", a.label)
+assert(a.coloredLabel:find("|cff74d6ffTransmogrification: 1|r", 1, true) and a.size == 11)
 ns.SetModuleEnabled("lootrolls", false)
 assert(not a.shown)
 ns.SetModuleEnabled("lootrolls", true)

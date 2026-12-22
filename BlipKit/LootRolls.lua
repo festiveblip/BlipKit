@@ -2,6 +2,15 @@ local _, ns = ...
 local id = "lootrolls"
 local rolls, counters, patterns = {}, {}, {}
 local canAccess = ns.CanAccess
+local countColors = {
+    need = "ff65f56d",
+    greed = "ffffd15a",
+    pass = "ffb1bac7",
+    waiting = "ffffffff",
+    disenchant = "ffceaaf6",
+    transmog = "ff74d6ff",
+}
+local countFontSize = 13
 
 local function readable(value, kind)
     return canAccess(value) and type(value) == kind
@@ -117,6 +126,20 @@ local function chatCounts(roll)
     return counts
 end
 
+local function countLabel(choice, label, counts)
+    return ("|c%s%s: %d|r"):format(countColors[choice], label, counts[choice])
+end
+
+local function setCounterText(counter, value)
+    local text = counter.text
+    text:SetFont(STANDARD_TEXT_FONT, countFontSize, "OUTLINE")
+    text:SetText(value)
+    local width, available = text:GetUnboundedStringWidth(), counter:GetWidth() - 6
+    if width > available and available > 0 then
+        text:SetFont(STANDARD_TEXT_FONT, math.max(9, math.floor(countFontSize * available / width)), "OUTLINE")
+    end
+end
+
 local function refresh()
     if not ns.IsEnabled(id) then return end
     for rollID in pairs(rolls) do track(rollID) end
@@ -125,20 +148,24 @@ local function refresh()
         if counter.rollID then
             local roll = rolls[counter.rollID]
             if roll.ambiguous then
-                counter.text:SetText("Roll counts unavailable for identical items")
+                setCounterText(counter, "Roll counts unavailable for identical items")
             else
                 if not history then history = historyDrops() or {} end
                 local chat = chatCounts(roll)
                 local counts = chat.disenchant == 0 and historyCounts(roll, history[roll.item]) or chat
-                local text = ("%s: %d   %s: %d   %s: %d"):format(NEED, counts.need, GREED, counts.greed,
-                    PASS, counts.pass)
+                local labels = {
+                    countLabel("need", NEED, counts),
+                    countLabel("greed", GREED, counts),
+                    countLabel("pass", PASS, counts),
+                }
                 if counts.transmog > 0 then
-                    text = text .. ("   %s: %d"):format(TRANSMOGRIFICATION, counts.transmog)
+                    labels[#labels + 1] = countLabel("transmog", TRANSMOGRIFICATION, counts)
                 end
                 if counts.disenchant > 0 then
-                    text = text .. ("   %s: %d"):format(ROLL_DISENCHANT, counts.disenchant)
+                    labels[#labels + 1] = countLabel("disenchant", ROLL_DISENCHANT, counts)
                 end
-                counter.text:SetText(text .. ("   Waiting: %d"):format(counts.waiting))
+                labels[#labels + 1] = countLabel("waiting", "Waiting", counts)
+                setCounterText(counter, table.concat(labels, "   "))
             end
         end
     end
