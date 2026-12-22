@@ -1,6 +1,6 @@
 local _, ns = ...
 local id = "lootrolls"
-local rolls, counters, patterns = {}, {}, {}
+local rolls, groups, counters, patterns = {}, {}, {}, {}
 local canAccess = ns.CanAccess
 local buttonBadges = {
     need = { "NeedButton", 0.40, 0.96, 0.43 },
@@ -26,15 +26,20 @@ end
 local function track(rollID)
     local roll = rolls[rollID]
     if not roll then
-        roll = { started = historyTime(), responses = {} }
+        roll = { started = historyTime() }
         rolls[rollID] = roll
     end
     if not roll.item then
         roll.item = itemKey(GetLootRollItemLink(rollID))
-        for _, other in pairs(rolls) do
-            if roll.item and other ~= roll and other.item == roll.item then
-                roll.ambiguous, other.ambiguous = true, true
+        if roll.item then
+            local group = groups[roll.item]
+            if not group then
+                group = { size = 0, responses = {}, seenLines = {} }
+                groups[roll.item] = group
             end
+            group.size = group.size + 1
+            if group.size > 1 then group.shared = true end
+            roll.group = group
         end
     end
     return roll
@@ -46,10 +51,21 @@ local function clear(rollID)
             counter.rollID = nil
             for _, badge in pairs(counter.badges) do badge:Hide() end
             counter.waiting:Hide()
-            counter.unavailable:Hide()
         end
     end
+    local roll = rolls[rollID]
     rolls[rollID] = nil
+    local group = roll and roll.group
+    if group then
+        group.size = group.size - 1
+        if group.size == 0 then
+            groups[roll.item] = nil
+        else
+            -- A completed copy's responses cannot be subtracted from the pooled total.
+            group.responses = {}
+            group.partial = true
+        end
+    end
 end
 
 local function clearAll()
@@ -115,13 +131,15 @@ local function historyCounts(roll, candidates)
     return counts
 end
 
-local function chatCounts(roll)
+local function chatCounts(group)
     local size = GetNumGroupMembers()
     if not readable(size, "number") then size = 1 end
-    local counts = { need = 0, greed = 0, pass = 0, waiting = math.max(1, size), transmog = 0, disenchant = 0 }
-    for _, choice in pairs(roll.responses) do
-        counts[choice] = counts[choice] + 1
-        counts.waiting = math.max(0, counts.waiting - 1)
+    local counts = { need = 0, greed = 0, pass = 0, waiting = math.max(1, size) * group.size, transmog = 0, disenchant = 0 }
+    for _, choices in pairs(group.responses) do
+        for _, choice in ipairs(choices) do
+            counts[choice] = counts[choice] + 1
+            counts.waiting = math.max(0, counts.waiting - 1)
+        end
     end
     return counts
 end
@@ -132,30 +150,60 @@ local function overlayText(parent, size)
     return text
 end
 
+local function setWaiting(counter, counts, group)
+    local label
+    if counts then
+        if group.partial then
+            if group.size > 1 then label = ("×%d"):format(group.size) end
+        elseif group.size > 1 then
+            label = ("%d waiting ×%d"):format(counts.waiting, group.size)
+        elseif counts.waiting > 0 then
+            label = ("%d waiting"):format(counts.waiting)
+        end
+    end
+    local shown = label ~= nil
+    local text = counter.waiting
+    if shown then
+        text:SetFont(STANDARD_TEXT_FONT, 10, "THICKOUTLINE")
+        text:SetText(label)
+        local available = counter.timer:GetWidth() - 8
+        local width = text:GetUnboundedStringWidth()
+        if width > available then
+            local size = math.floor(10 * available / width)
+            if size >= 7 then
+                text:SetFont(STANDARD_TEXT_FONT, size, "THICKOUTLINE")
+                shown = text:GetUnboundedStringWidth() <= available
+            else
+                shown = false
+            end
+        end
+    end
+    text:SetShown(shown or false)
+end
+
 local function refresh()
     if not ns.IsEnabled(id) then return end
     for rollID in pairs(rolls) do track(rollID) end
-    local history
+    local history, pooled = nil, {}
     for _, counter in pairs(counters) do
         if counter.rollID then
             local roll = rolls[counter.rollID]
+            local group = roll.group
             local counts
-            if not roll.ambiguous then
-                if not history then history = historyDrops() or {} end
-                local chat = chatCounts(roll)
-                counts = chat.disenchant == 0 and historyCounts(roll, history[roll.item]) or chat
+            if group then
+                if not pooled[group] then pooled[group] = chatCounts(group) end
+                counts = pooled[group]
+                if not group.shared and counts.disenchant == 0 then
+                    if not history then history = historyDrops() or {} end
+                    counts = historyCounts(roll, history[roll.item]) or counts
+                end
             end
             for choice, badge in pairs(counter.badges) do
                 local count = counts and counts[choice]
                 if count and count > 0 then badge:SetText(count) end
                 badge:SetShown(count and count > 0 or false)
             end
-            local waiting = counts and counts.waiting
-            if waiting and waiting > 0 then
-                counter.waiting:SetText(("%d waiting"):format(waiting))
-            end
-            counter.waiting:SetShown(waiting and waiting > 0 or false)
-            counter.unavailable:SetShown(roll.ambiguous == true)
+            setWaiting(counter, counts, group)
         end
     end
 end
@@ -176,20 +224,14 @@ local function attach(frame)
                 counter.badges[choice] = badge
             end
         end
-        counter.waiting = overlayText(frame, 11)
+        counter.timer = frame.Timer or frame
+        counter.waiting = overlayText(frame, 10)
         if frame.Timer then
             counter.waiting:SetPoint("RIGHT", frame.Timer, "RIGHT", -4, 0)
         else
             counter.waiting:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", -6, 4)
         end
         counter.waiting:SetTextColor(1, 1, 1)
-        counter.unavailable = overlayText(frame, 10)
-        if frame.Timer then
-            counter.unavailable:SetPoint("BOTTOMLEFT", frame.Timer, "TOPLEFT", 1, 1)
-        else
-            counter.unavailable:SetPoint("BOTTOMLEFT", frame, "BOTTOMLEFT", 6, 4)
-        end
-        counter.unavailable:SetText("Roll counts unavailable for identical items")
         counters[frame] = counter
     end
     if counter.rollID and counter.rollID ~= rollID then clear(counter.rollID) end
@@ -208,7 +250,10 @@ local function scanFrames()
             frame:HookScript("OnShow", attach)
             frame:HookScript("OnHide", function(self)
                 local counter = counters[self]
-                if counter and counter.rollID then clear(counter.rollID) end
+                if counter and counter.rollID then
+                    clear(counter.rollID)
+                    refresh()
+                end
             end)
             hooked[frame] = true
         end
@@ -279,7 +324,10 @@ ns.OnEvent("START_LOOT_ROLL", function(_, rollID, _rollTime, lootHandle)
     scanFrames()
 end)
 ns.OnEvent("CANCEL_LOOT_ROLL", function(_, rollID)
-    if readable(rollID, "number") then clear(rollID) end
+    if readable(rollID, "number") then
+        clear(rollID)
+        refresh()
+    end
 end)
 ns.OnEvent("CANCEL_ALL_LOOT_ROLLS", clearAll)
 ns.OnEvent("LOOT_ROLLS_COMPLETE", function(_, lootHandle)
@@ -287,11 +335,12 @@ ns.OnEvent("LOOT_ROLLS_COMPLETE", function(_, lootHandle)
     for rollID, roll in pairs(rolls) do
         if roll.lootHandle == lootHandle then clear(rollID) end
     end
+    refresh()
 end)
 ns.OnEvent("GROUP_ROSTER_UPDATE", refresh)
 ns.OnEvent("LOOT_HISTORY_UPDATE_ENCOUNTER", refresh)
 ns.OnEvent("LOOT_HISTORY_UPDATE_DROP", refresh)
-ns.OnEvent("CHAT_MSG_LOOT", function(_, message)
+ns.OnEvent("CHAT_MSG_LOOT", function(_, message, ...)
     if not (ns.IsEnabled(id) and next(rolls) and readable(message, "string")) then return end
     for _, parser in ipairs(patterns) do
         local parts = { message:match(parser.pattern) }
@@ -300,12 +349,22 @@ ns.OnEvent("CHAT_MSG_LOOT", function(_, message)
             local name = parser.player and parts[parser.player] or false
             if name then name = name:match("|Hplayer:([^:|]+)") or name end
             for rollID in pairs(rolls) do track(rollID) end
-            for _, roll in pairs(rolls) do
-                if not roll.ambiguous and roll.item == key then
-                    roll.responses[name] = parser.choice
-                    refresh()
-                    return
+            local group = groups[key]
+            if group then
+                local lineID = select(10, ...)
+                if readable(lineID, "number") and lineID > 0 then
+                    if group.seenLines[lineID] then return end
+                    group.seenLines[lineID] = true
                 end
+                if group.size == 1 then
+                    group.responses[name] = { parser.choice }
+                else
+                    local choices = group.responses[name] or {}
+                    if #choices >= group.size then return end
+                    choices[#choices + 1] = parser.choice
+                    group.responses[name] = choices
+                end
+                refresh()
             end
             return
         end

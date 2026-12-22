@@ -14,6 +14,9 @@ local function createFontString(parent, _, layer, _, sublevel)
         SetFont = function(self, font, size, flags) self.font, self.size, self.flags = font, size, flags end,
         SetTextColor = function(self, ...) self.color = { ... } end,
         SetText = function(self, value) self.value = value end,
+        GetUnboundedStringWidth = function(self)
+            return #tostring(self.value) * self.size / 2
+        end,
         SetShown = function(self, shown) self.shown = shown end,
         Hide = function(self) self.shown = false end,
     }
@@ -30,7 +33,8 @@ local function frame(hasDisenchant)
         end
     end
     return {
-        text = {}, CreateFontString = createFontString, LootButtonContainer = buttons, Timer = {},
+        text = {}, CreateFontString = createFontString, LootButtonContainer = buttons,
+        Timer = { width = 190, GetWidth = function(self) return self.width end },
         IsVisible = function(self) return self.shown end,
         HookScript = function(_, script, callback)
             assert(not scripts[script])
@@ -58,8 +62,8 @@ local function overlays(frame)
         assert(badge.layer == "OVERLAY" and badge.sublevel == 7)
         badges[name] = badge
     end
-    assert(#frame.text == 2 and frame.text[1].point[2] == frame.Timer)
-    return badges, frame.text[1], frame.text[2]
+    assert(#frame.text == 1 and frame.text[1].point[2] == frame.Timer)
+    return badges, frame.text[1]
 end
 
 local function visibleText(text)
@@ -98,8 +102,8 @@ event("START_LOOT_ROLL", 71, 60000, 11)
 GroupLootFrame1:showRoll(71)
 GroupLootFrame2:showRoll(72)
 event("START_LOOT_ROLL", 72, 60000, 12)
-local a, aWaiting, aUnavailable = overlays(GroupLootFrame1)
-local b, bWaiting, bUnavailable = overlays(GroupLootFrame2)
+local a, aWaiting = overlays(GroupLootFrame1)
+local b, bWaiting = overlays(GroupLootFrame2)
 assert(visibleText(aWaiting) == "5 waiting" and visibleText(bWaiting) == "5 waiting")
 for _, badge in pairs(a) do assert(not badge.shown) end
 assert(a.NeedButton.color[2] > a.NeedButton.color[1])
@@ -153,15 +157,45 @@ assert(not a.TransmogButton.shown and not a.NeedButton.shown)
 ns.SetModuleEnabled("lootrolls", true)
 assert(visibleText(a.TransmogButton) == 1)
 
-event("START_LOOT_ROLL", 74, 60000)
+local function lootMessage(message, lineID)
+    event("CHAT_MSG_LOOT", message, nil, nil, nil, nil, nil, nil, nil, nil, nil, lineID)
+end
+
+lootMessage(room .. "Mina has selected Need for: " .. ring, 91)
+event("START_LOOT_ROLL", 74, 60000, 12)
 GroupLootFrame2:showRoll(74)
-assert(visibleText(aUnavailable):find("identical items", 1, true) and visibleText(bUnavailable) == aUnavailable.value)
-assert(not aWaiting.shown and not a.NeedButton.shown and not a.TransmogButton.shown)
-event("CANCEL_LOOT_ROLL", 74)
-assert(aUnavailable.shown and not bUnavailable.shown)
-event("CHAT_MSG_LOOT", room .. "Mina has selected Need for: " .. ring)
-assert(visibleText(aUnavailable):find("identical items", 1, true))
+assert(visibleText(aWaiting) == "11 waiting ×2" and visibleText(bWaiting) == aWaiting.value)
+assert(visibleText(a.NeedButton) == 1 and not a.TransmogButton.shown)
+lootMessage(room .. "Mina has selected Need for: " .. ring, 91)
+assert(visibleText(b.NeedButton) == 1)
+lootMessage(room .. "Mina has selected Need for: " .. ring, 92)
+lootMessage(room .. ring .. " → Tavi (Greed 100%)", 93)
+lootMessage(room .. "Tavi passed on: " .. ring, 94)
+lootMessage(room .. "Tavi passed on: " .. ring, 95)
+assert(visibleText(a.NeedButton) == 2 and visibleText(b.NeedButton) == 2)
+assert(visibleText(a.GreedButton) == 1 and visibleText(b.GreedButton) == 1)
+assert(visibleText(a.PassButton) == 1 and visibleText(b.PassButton) == 1)
+assert(visibleText(aWaiting) == "8 waiting ×2" and visibleText(bWaiting) == aWaiting.value)
+GroupLootFrame1.Timer.width = 60
+groupSize = 1
+event("GROUP_ROSTER_UPDATE")
+assert(visibleText(aWaiting) == "0 waiting ×2" and visibleText(bWaiting) == aWaiting.value)
+assert(aWaiting.size < 10 and aWaiting:GetUnboundedStringWidth() <= 52)
+
+event("LOOT_ROLLS_COMPLETE", 12)
+assert(not aWaiting.shown and not bWaiting.shown and not a.NeedButton.shown and not b.NeedButton.shown)
+lootMessage(room .. "Mina has selected Need for: " .. ring, 92)
+assert(not a.NeedButton.shown)
+lootMessage(room .. "Tess passed on: " .. ring, 96)
+assert(visibleText(a.PassButton) == 1 and not aWaiting.shown)
 event("CANCEL_ALL_LOOT_ROLLS")
-assert(not aUnavailable.shown and not bUnavailable.shown)
+assert(not a.PassButton.shown and not b.PassButton.shown)
+GroupLootFrame1:hideRoll()
+GroupLootFrame2:hideRoll()
+C_LootHistory = nil
+GroupLootFrame1:showRoll(73)
+assert(visibleText(aWaiting) == "1 waiting" and not a.PassButton.shown)
+event("CANCEL_LOOT_ROLL", 73)
+assert(not aWaiting.shown)
 
 print("loot roll tracker tests passed")

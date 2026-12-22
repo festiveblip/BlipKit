@@ -62,7 +62,7 @@ Loot rolls, the loot window, merchants and buyback, quest item rewards, the firs
 
 ## Group Loot Rolls
 
-Color-coded numbers on the buttons in each standard group loot prompt show how many players chose Need, Greed, or Pass. A label on the timer shows how many have yet to choose. The tracker uses Blizzard's loot history when it can match the item and otherwise counts roll messages received in chat; in that case Waiting is estimated from the group size. If identical copies are up for roll at the same time, the tracker does not guess which copy a response belongs to. To hide the counts, turn off **Group Loot Rolls** in `/bk`.
+Color-coded numbers on the buttons in each standard group loot prompt show how many players chose Need, Greed, or Pass. A label on the timer shows how many have yet to choose. The tracker uses Blizzard's loot history when it can match the item and otherwise counts roll messages received in chat; in that case Waiting is estimated from the group size. For identical copies rolling at the same time, each prompt shows the same combined chat counts, marked `×N` for the number of copies. Once a copy closes, the tracker clears the combined total and hides Waiting for the remaining copies, since chat doesn't identify which copy received each previous choice. To hide the counts, turn off **Group Loot Rolls** in `/bk`.
 
 ## Dungeon Browser
 
