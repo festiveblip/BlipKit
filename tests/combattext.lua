@@ -35,6 +35,7 @@ local methods = {
     end,
     SetTextColor = function(self, ...) self.color = { ... } end,
     SetFont = function(self, ...) self.font = { ... } end,
+    GetFont = function(self) return table.unpack(self.font) end,
     GetStringWidth = function(self) return #self.text * self.font[2] * 0.56 end,
     GetStringHeight = function(self) return self.font[2] end,
     SetJustifyH = function(self, mode) self.justify = mode end,
@@ -55,6 +56,7 @@ local methods = {
     StopMovingOrSizing = function(self) self.moving = false end,
     CreateFontString = function(self)
         local font = CreateFrame()
+        font:SetFont(STANDARD_TEXT_FONT, 12, "")
         self.fonts[#self.fonts + 1] = font
         return font
     end,
@@ -150,6 +152,8 @@ local function count()
 end
 
 BlipKitDB = { modules = { combattext = { position = { point = "CENTER", relativePoint = "CENTER", x = 0, y = 260 } } } }
+local euiFont = "Interface\\AddOns\\EllesmereUI\\media\\fonts\\EUI Highway.ttf"
+EllesmereUI = { GetFontPath = function() return euiFont end }
 assert(loadfile("BlipKit/Core.lua"))("BlipKit", ns)
 assert(loadfile("BlipKit/CombatText.lua"))("BlipKit", ns)
 event("ADDON_LOADED", "BlipKit")
@@ -357,6 +361,10 @@ advance(0.25)
 assert(count() == "Hurricane ~2" and result() == "IMMUNE", "One tick counts only distinct readable or hidden-school wounds")
 local firstCount, immune = visibleLines(true)[1], visibleLines(false)[1]
 assert(firstCount.font[2] == 26 and firstCount.font[3] == "THICKOUTLINE" and immune.font[2] == 24)
+assert(firstCount.font[1] == euiFont and immune.font[1] == euiFont, "Combat Text uses EllesmereUI's global font")
+local handleFont = anchor().fonts[1].font
+assert(handleFont[1] == euiFont and handleFont[2] == 12 and handleFont[3] == "",
+    "The drag handle uses the same face while preserving its template size and flags")
 assert(firstCount.color[1] ~= immune.color[1])
 local initialY = firstCount.point[5]
 advance(0.75)
@@ -393,6 +401,7 @@ hit("nameplate1", "WOUND", 8)
 advance(0.25)
 assert(count() == "", "Re-enabling does not revive the old channel")
 print("Combat Text Hurricane: localized/rank matching, per-tick visible counts, secret fields, and stop/disable passed")
+EllesmereUI = nil
 
 SlashCmdList.BLIPKIT("ct unlock")
 local frame = anchor()

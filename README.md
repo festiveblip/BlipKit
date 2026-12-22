@@ -10,6 +10,8 @@ In WoWUp, choose **Install from URL** and enter `https://github.com/festiveblip/
 
 Open **BlipKit Settings** with `/bk` or `/blip`, by left-clicking the **BK** minimap button, or from **Options → AddOns → BlipKit**. If you use a minimap button collector such as EllesmereUI's, look for **BK** in its button group. From settings you can enable modules, change their options, open the Dungeon Browser, and use tools like marker refresh and item diagnostics. Drag the button around the map to reposition it when it's not in a collector; hide or reset it from **General**.
 
+**New in 1.3.27:** BlipKit's settings and overlays, including Combat Text's Hurricane count, use EllesmereUI's global font when installed. Without EllesmereUI, they keep their usual WoW fonts.
+
 **New in 1.3.20:** Save your main's chat settings and apply them on your alts from the **Chat Settings** tab.
 
 **New in 1.3.16:** Guide Target runs Polestar targeting whether action buttons fire on key press or on release.

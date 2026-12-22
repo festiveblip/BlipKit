@@ -153,7 +153,7 @@ local function queryProc(proc)
 end
 
 local function label(parent, template, value)
-    local font = parent:CreateFontString(nil, "OVERLAY", template)
+    local font = ns.CreateFontString(parent, template)
     font:SetText(value or "")
     return font
 end
@@ -203,7 +203,7 @@ local function cardAt(index)
     card.arc:SetPoint("BOTTOMRIGHT", 0, 18)
     card.arc:SetBlendMode("ADD")
     card.timer = label(card, "NumberFontNormalLarge")
-    card.timer:SetFont(_G.STANDARD_TEXT_FONT, 30, "OUTLINE")
+    ns.SetFont(card.timer, 30, "OUTLINE")
     card.timer:SetPoint("CENTER", card.arc)
     card.stack = label(card, "NumberFontNormal")
     card.stack:SetPoint("LEFT", card.timer, "RIGHT", 8, 0)
@@ -463,6 +463,7 @@ local function button(parent, width, value, click)
     local control = CreateFrame("Button", nil, parent, "UIPanelButtonTemplate")
     control:SetSize(width, 24)
     control:SetText(value)
+    if control.GetFontString then ns.SetFont(control:GetFontString()) end
     control:SetScript("OnClick", click)
     return control
 end
@@ -573,6 +574,7 @@ function ProcAlerts.BuildSettings(parent, skin)
 
     label(parent, "GameFontHighlightSmall", "Spell name or ID"):SetPoint("BOTTOMLEFT", 20, 47)
     local input = skin and skin.input(parent) or CreateFrame("EditBox", nil, parent, "InputBoxTemplate")
+    if not skin then ns.SetFont(input) end
     input:SetPoint("BOTTOMLEFT", 26, 18)
     input:SetSize(285, 26)
     input:SetAutoFocus(false)

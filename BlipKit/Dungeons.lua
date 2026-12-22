@@ -9,7 +9,7 @@ local rows, requested = {}, {}
 local width, rowHeight = 592, 28
 
 local function label(parent, template, text)
-    local font = parent:CreateFontString(nil, "OVERLAY", template)
+    local font = ns.CreateFontString(parent, template)
     font:SetText(text or "")
     return font
 end
@@ -192,15 +192,18 @@ local function build()
     dropdown:SetPoint("TOPLEFT", 20, -48)
     dropdown:SetSize(390, 28)
     dropdown:SetDefaultText("Select a dungeon or raid")
+    ns.SetFont(dropdown.Text)
     dropdown:SetupMenu(function(_, root)
+        local function style(frame) ns.SetFont(frame.fontString or frame.Text) end
         root:SetScrollMode(360)
         local section
         for _, instance in ipairs(instances or {}) do
             if instance.kind ~= section then
                 section = instance.kind
-                root:CreateTitle(section == "dungeon" and "Dungeons" or "Raids")
+                root:CreateTitle(section == "dungeon" and "Dungeons" or "Raids"):AddInitializer(style)
             end
             root:CreateRadio(instance.label, function(entry) return selected == entry end, selectInstance, instance)
+                :AddInitializer(style)
         end
     end)
 

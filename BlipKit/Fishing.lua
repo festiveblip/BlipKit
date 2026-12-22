@@ -376,7 +376,7 @@ local function ensureHUD()
     icon:SetTexture("Interface\\Icons\\Trade_Fishing")
     frame.icon = icon
 
-    local text = frame:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    local text = ns.CreateFontString(frame, "GameFontHighlightSmall")
     if text.SetPoint then text:SetPoint("LEFT", icon, "RIGHT", 6, 0) end
     frame.text = text
 

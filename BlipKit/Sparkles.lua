@@ -119,7 +119,7 @@ local function show(plate, name, category, blocked)
         frame = CreateFrame("Frame", nil, UIParent)
         frame:SetSize(1, 1)
         frame:SetFrameStrata("MEDIUM")
-        label = frame:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+        label = ns.CreateFontString(frame, "GameFontHighlightSmall")
         for index = 1, 5 do
             local glint = frame:CreateTexture(nil, "ARTWORK")
             glint:SetTexture("Interface\\Cooldown\\star4")

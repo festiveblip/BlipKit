@@ -3,6 +3,25 @@ local modules, order, commands, events, updates = {}, {}, {}, {}, {}
 local frame = CreateFrame("Frame")
 local db, ready, queued
 
+function ns.SetFont(region, size, flags)
+    local eui = _G.EllesmereUI
+    local path = eui and type(eui.GetFontPath) == "function" and eui.GetFontPath()
+    if type(path) ~= "string" or path == "" then path = nil end
+    if not size then
+        if not path or not region then return end
+        local _, inheritedSize, inheritedFlags = region:GetFont()
+        if inheritedSize then region:SetFont(path, inheritedSize, inheritedFlags) end
+    else
+        region:SetFont(path or _G.STANDARD_TEXT_FONT, size, flags)
+    end
+end
+
+function ns.CreateFontString(parent, template, sublevel)
+    local text = parent:CreateFontString(nil, "OVERLAY", template, sublevel)
+    ns.SetFont(text)
+    return text
+end
+
 function ns.CanAccess(value)
     if canaccessvalue then
         if not canaccessvalue(value) then return false end

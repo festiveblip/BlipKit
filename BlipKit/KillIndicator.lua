@@ -241,7 +241,7 @@ local function drawBite(w, bar, unit, amount, lowEnergy)
             host:Hide()
             host:SetAllPoints(bar)
         end
-        local label = host:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+        local label = ns.CreateFontString(host, "GameFontNormalSmall")
         label:SetPoint("BOTTOM", host, "TOP", 0, 16)
         w.biteHost = host
         w.biteLabel = label

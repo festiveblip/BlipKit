@@ -125,7 +125,7 @@ local function layoutLines(now)
 end
 
 local function applyFont(line)
-    line.text:SetFont(STANDARD_TEXT_FONT, settings.fontSize + (line.kind == "hurricane" and 2 or 0), "THICKOUTLINE")
+    ns.SetFont(line.text, settings.fontSize + (line.kind == "hurricane" and 2 or 0), "THICKOUTLINE")
     line.width, line.height = line.text:GetStringWidth(), line.text:GetStringHeight()
 end
 
@@ -182,7 +182,7 @@ local function buildAnchor()
         local point, _, relativePoint, x, y = self:GetPoint()
         settings.position = { point = point, relativePoint = relativePoint, x = x, y = y }
     end)
-    handle = anchor:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+    handle = ns.CreateFontString(anchor, "GameFontNormal")
     handle:SetPoint("CENTER")
     handle:SetText("Drag to move Combat Text")
     migrateAnchor()

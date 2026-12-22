@@ -69,7 +69,7 @@ local function paintBadge(host, badge, style, size, point, x, y)
     end
     if badge.size ~= size then
         badge.backing:SetSize(size, size)
-        badge.text:SetFont(_G.STANDARD_TEXT_FONT, size, "THICKOUTLINE")
+        ns.SetFont(badge.text, size, "THICKOUTLINE")
         badge.size = size
     end
     anchor(badge.backing, host, point, x, y)

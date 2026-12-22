@@ -147,7 +147,7 @@ end
 
 local function overlayText(parent)
     local text = parent:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall", 7)
-    text:SetFont(STANDARD_TEXT_FONT, countSize, "THICKOUTLINE")
+    ns.SetFont(text, countSize, "THICKOUTLINE")
     return text
 end
 
@@ -165,14 +165,14 @@ local function setWaiting(counter, counts, group)
     local shown = label ~= nil
     local text = counter.waiting
     if shown then
-        text:SetFont(STANDARD_TEXT_FONT, countSize, "THICKOUTLINE")
+        ns.SetFont(text, countSize, "THICKOUTLINE")
         text:SetText(label)
         local available = counter.timer:GetWidth() - 8
         local width = text:GetUnboundedStringWidth()
         if width > available then
             local size = math.floor(countSize * available / width)
             if size >= 7 then
-                text:SetFont(STANDARD_TEXT_FONT, size, "THICKOUTLINE")
+                ns.SetFont(text, size, "THICKOUTLINE")
                 shown = text:GetUnboundedStringWidth() <= available
             else
                 shown = false

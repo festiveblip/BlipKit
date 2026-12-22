@@ -15,7 +15,7 @@ local function fill(parent, layer, r, g, b, a)
 end
 
 local function label(parent, value, font, color)
-    local text = parent:CreateFontString(nil, "OVERLAY", font or "GameFontHighlight")
+    local text = ns.CreateFontString(parent, font or "GameFontHighlight")
     text:SetText(value)
     if color then text:SetTextColor(unpack(color)) end
     return text
@@ -79,6 +79,7 @@ end
 local function editBox(parent)
     local input = CreateFrame("EditBox", nil, parent)
     input:SetFontObject(GameFontHighlight)
+    ns.SetFont(input)
     input:SetTextInsets(8, 8, 0, 0)
     input:SetAutoFocus(false)
     fill(input, "BACKGROUND", 0.09, 0.13, 0.17)
