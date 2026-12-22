@@ -2485,7 +2485,7 @@ testKillIndicator()
 
 local function testOnyxiaAlert()
     local keys = { "C_UnitAuras", "UnitBuff", "PlaySound", "SOUNDKIT", "RaidNotice_AddMessage",
-        "RaidWarningFrame", "ChatTypeInfo", "canaccessvalue" }
+        "RaidWarningFrame", "ChatTypeInfo", "canaccessvalue", "GetTime" }
     local saved = {}
     for _, key in ipairs(keys) do saved[key] = _G[key] end
 
@@ -2493,7 +2493,10 @@ local function testOnyxiaAlert()
     local localized = { spellId = 22888, name = "Localized world buff" }
     local other = { spellId = 24425, name = "Spirit of Zandalar" }
     local opaque = {}
-    local buffs, byID, sounds, warnings = { localized }, nil, 0, 0
+    local now = 1000
+    local buffs, byID, sounds, warnings = { localized }, nil, 0, {}
+    GetTime = function() return now end
+    localized.expirationTime = now + 80 * 60
     canaccessvalue = function(value) return not rawequal(value, opaque) end
     C_UnitAuras = {
         GetAuraDataByIndex = function(unit, index, filter)
@@ -2511,14 +2514,15 @@ local function testOnyxiaAlert()
     end
     RaidWarningFrame, ChatTypeInfo = {}, { RAID_WARNING = {} }
     local function recordWarning(frame, text, color)
-        assert(frame == RaidWarningFrame and text == spellName .. " gained!" and color == ChatTypeInfo.RAID_WARNING)
-        warnings = warnings + 1
+        assert(frame == RaidWarningFrame and color == ChatTypeInfo.RAID_WARNING)
+        warnings[#warnings + 1] = text
     end
     RaidWarningFrame.AddMessage = recordWarning
     RaidNotice_AddMessage = nil
-    local function check(count)
-        assert(sounds == count and warnings == count, ("Expected %d alerts; got %d sounds and %d warnings")
-            :format(count, sounds, warnings))
+    local function check(count, lastAlert)
+        assert(sounds == count and #warnings == count, ("Expected %d alerts; got %d sounds and %d warnings")
+            :format(count, sounds, #warnings))
+        if lastAlert then assert(warnings[count] == spellName .. " " .. lastAlert .. "!") end
     end
 
     assert(BlipKitDB.modules.onyxia.enabled)
@@ -2528,52 +2532,90 @@ local function testOnyxiaAlert()
     event("UNIT_AURA", "player")
     check(0)
 
-    buffs = { other }
+    buffs = {}
+    event("PLAYER_ENTERING_WORLD", true, false)
+    now = now + 10
+    buffs = { localized }
     event("UNIT_AURA", "player")
-    buffs = { other, localized }
-    event("UNIT_AURA", "party1")
     check(0)
+
+    localized.expirationTime = now + 100 * 60
     event("UNIT_AURA", "player")
+    check(0)
+
+    now = now + 20 * 60
+    localized.expirationTime = now + 120 * 60
+    event("UNIT_AURA", "player")
+    event("UNIT_AURA", "player")
+    check(1, "refreshed")
+
+    event("PLAYER_LEAVING_WORLD")
+    buffs = {}
+    event("UNIT_AURA", "player")
+    event("PLAYER_ENTERING_WORLD", false, false)
+    now = now + 2
+    localized.expirationTime = now + 120 * 60
+    buffs = { localized }
     event("UNIT_AURA", "player")
     check(1)
+
+    buffs = {}
+    event("PLAYER_ENTERING_WORLD", false, true)
+    localized.expirationTime = now - 1 + 120 * 60
+    now = now + 10
+    buffs = { localized }
+    event("UNIT_AURA", "player")
+    check(1)
+
+    buffs = { other }
+    event("UNIT_AURA", "player")
+    localized.expirationTime = now + 120 * 60
+    buffs = { other, localized }
+    event("UNIT_AURA", "party1")
+    check(1)
+    event("UNIT_AURA", "player")
+    event("UNIT_AURA", "player")
+    check(2, "gained")
 
     buffs = { opaque }
     event("UNIT_AURA", "player")
     buffs = { localized }
     event("PLAYER_ENTERING_WORLD", false, false)
     event("UNIT_AURA", "player")
-    check(1)
+    check(2)
 
+    now = now + 5
     SlashCmdList.BLIPKIT("disable onyxia")
     buffs = {}
     event("UNIT_AURA", "player")
-    local named = { name = spellName }
+    local named = { name = spellName, expirationTime = now + 120 * 60 }
     buffs = { named }
     event("UNIT_AURA", "player")
     SlashCmdList.BLIPKIT("enable onyxia")
     event("UNIT_AURA", "player")
-    check(1)
+    check(2)
 
     buffs = {}
     event("UNIT_AURA", "player")
+    localized.expirationTime = now + 120 * 60
     byID = localized
     event("UNIT_AURA", "player")
-    check(2)
+    check(3, "gained")
 
     C_UnitAuras, SOUNDKIT = nil, nil
     RaidWarningFrame.AddMessage, RaidNotice_AddMessage = nil, recordWarning
     UnitBuff = function(unit, index)
         assert(unit == "player")
         local aura = buffs[index]
-        if aura then return aura.name, nil, nil, nil, nil, nil, nil, nil, nil, aura.spellId end
+        if aura then return aura.name, nil, nil, nil, nil, aura.expirationTime, nil, nil, nil, aura.spellId end
     end
     event("UNIT_AURA", "player")
     buffs = { named }
     event("UNIT_AURA", "player")
-    check(3)
+    check(4, "gained")
 
     for _, key in ipairs(keys) do _G[key] = saved[key] end
-    print("Mock runtime: Onyxia alert login/reload, player-only gains, ID/name matching and module toggles passed")
+    print("Mock runtime: Onyxia alert late login/reload/zoning, full-duration gains and refreshes, duplicate events and toggles passed")
 end
 
 do
