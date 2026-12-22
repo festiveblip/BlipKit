@@ -2,15 +2,13 @@ local _, ns = ...
 local id = "lootrolls"
 local rolls, counters, patterns = {}, {}, {}
 local canAccess = ns.CanAccess
-local countColors = {
-    need = "ff65f56d",
-    greed = "ffffd15a",
-    pass = "ffb1bac7",
-    waiting = "ffffffff",
-    disenchant = "ffceaaf6",
-    transmog = "ff74d6ff",
+local buttonBadges = {
+    need = { "NeedButton", 0.40, 0.96, 0.43 },
+    greed = { "GreedButton", 1, 0.82, 0.35 },
+    pass = { "PassButton", 0.69, 0.73, 0.78 },
+    disenchant = { "DisenchantButton", 0.81, 0.67, 0.96 },
+    transmog = { "TransmogButton", 0.45, 0.84, 1 },
 }
-local countFontSize = 13
 
 local function readable(value, kind)
     return canAccess(value) and type(value) == kind
@@ -46,7 +44,9 @@ local function clear(rollID)
     for _, counter in pairs(counters) do
         if counter.rollID == rollID then
             counter.rollID = nil
-            counter:Hide()
+            for _, badge in pairs(counter.badges) do badge:Hide() end
+            counter.waiting:Hide()
+            counter.unavailable:Hide()
         end
     end
     rolls[rollID] = nil
@@ -126,18 +126,10 @@ local function chatCounts(roll)
     return counts
 end
 
-local function countLabel(choice, label, counts)
-    return ("|c%s%s: %d|r"):format(countColors[choice], label, counts[choice])
-end
-
-local function setCounterText(counter, value)
-    local text = counter.text
-    text:SetFont(STANDARD_TEXT_FONT, countFontSize, "OUTLINE")
-    text:SetText(value)
-    local width, available = text:GetUnboundedStringWidth(), counter:GetWidth() - 6
-    if width > available and available > 0 then
-        text:SetFont(STANDARD_TEXT_FONT, math.max(9, math.floor(countFontSize * available / width)), "OUTLINE")
-    end
+local function overlayText(parent, size)
+    local text = parent:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall", 7)
+    text:SetFont(STANDARD_TEXT_FONT, size, "THICKOUTLINE")
+    return text
 end
 
 local function refresh()
@@ -147,26 +139,23 @@ local function refresh()
     for _, counter in pairs(counters) do
         if counter.rollID then
             local roll = rolls[counter.rollID]
-            if roll.ambiguous then
-                setCounterText(counter, "Roll counts unavailable for identical items")
-            else
+            local counts
+            if not roll.ambiguous then
                 if not history then history = historyDrops() or {} end
                 local chat = chatCounts(roll)
-                local counts = chat.disenchant == 0 and historyCounts(roll, history[roll.item]) or chat
-                local labels = {
-                    countLabel("need", NEED, counts),
-                    countLabel("greed", GREED, counts),
-                    countLabel("pass", PASS, counts),
-                }
-                if counts.transmog > 0 then
-                    labels[#labels + 1] = countLabel("transmog", TRANSMOGRIFICATION, counts)
-                end
-                if counts.disenchant > 0 then
-                    labels[#labels + 1] = countLabel("disenchant", ROLL_DISENCHANT, counts)
-                end
-                labels[#labels + 1] = countLabel("waiting", "Waiting", counts)
-                setCounterText(counter, table.concat(labels, "   "))
+                counts = chat.disenchant == 0 and historyCounts(roll, history[roll.item]) or chat
             end
+            for choice, badge in pairs(counter.badges) do
+                local count = counts and counts[choice]
+                if count and count > 0 then badge:SetText(count) end
+                badge:SetShown(count and count > 0 or false)
+            end
+            local waiting = counts and counts.waiting
+            if waiting and waiting > 0 then
+                counter.waiting:SetText(("%d waiting"):format(waiting))
+            end
+            counter.waiting:SetShown(waiting and waiting > 0 or false)
+            counter.unavailable:SetShown(roll.ambiguous == true)
         end
     end
 end
@@ -176,24 +165,37 @@ local function attach(frame)
     if not (ns.IsEnabled(id) and frame:IsVisible() and readable(rollID, "number")) then return end
     local counter = counters[frame]
     if not counter then
-        counter = CreateFrame("Frame", nil, frame)
-        counter:SetPoint("TOPLEFT", frame, "BOTTOMLEFT", 0, -5)
-        counter:SetPoint("TOPRIGHT", frame, "BOTTOMRIGHT", 0, -5)
-        counter:SetHeight(22)
-        local background = counter:CreateTexture(nil, "BACKGROUND")
-        background:SetAllPoints()
-        background:SetColorTexture(0.06, 0.09, 0.13, 0.94)
-        counter.text = counter:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-        counter.text:SetPoint("TOPLEFT", 3, 0)
-        counter.text:SetPoint("BOTTOMRIGHT", -3, 0)
-        counter.text:SetJustifyH("CENTER")
+        counter = { badges = {} }
+        local container = frame.LootButtonContainer or frame
+        for choice, style in pairs(buttonBadges) do
+            local button = container[style[1]]
+            if button then
+                local badge = overlayText(button, 13)
+                badge:SetPoint("BOTTOMRIGHT", button, "BOTTOMRIGHT", -1, 1)
+                badge:SetTextColor(style[2], style[3], style[4])
+                counter.badges[choice] = badge
+            end
+        end
+        counter.waiting = overlayText(frame, 11)
+        if frame.Timer then
+            counter.waiting:SetPoint("RIGHT", frame.Timer, "RIGHT", -4, 0)
+        else
+            counter.waiting:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", -6, 4)
+        end
+        counter.waiting:SetTextColor(1, 1, 1)
+        counter.unavailable = overlayText(frame, 10)
+        if frame.Timer then
+            counter.unavailable:SetPoint("BOTTOMLEFT", frame.Timer, "TOPLEFT", 1, 1)
+        else
+            counter.unavailable:SetPoint("BOTTOMLEFT", frame, "BOTTOMLEFT", 6, 4)
+        end
+        counter.unavailable:SetText("Roll counts unavailable for identical items")
         counters[frame] = counter
     end
     if counter.rollID and counter.rollID ~= rollID then clear(counter.rollID) end
     track(rollID)
     counter.rollID = rollID
     refresh()
-    counter:Show()
 end
 
 local hooked = {}

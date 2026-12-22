@@ -3,36 +3,34 @@ local items, groupSize, now = {}, 5, 100
 local secret = {}
 local function noop() end
 
-CreateFrame = function(_, _, parent)
-    if not parent then
-        return { RegisterEvent = noop, SetScript = function(_, _, handler) eventHandler = handler end }
-    end
-    local counter = {
-        SetPoint = noop, SetHeight = noop, SetJustifyH = noop,
-        GetWidth = function() return 277 end,
-        Show = function(self) self.shown = true end,
-        Hide = function(self) self.shown = false end,
-        CreateTexture = function() return { SetAllPoints = noop, SetColorTexture = noop } end,
-        CreateFontString = function(self)
-            return {
-                SetPoint = noop, SetJustifyH = noop,
-                SetFont = function(_, font, size, flags) self.font, self.size, self.flags = font, size, flags end,
-                GetUnboundedStringWidth = function() return self.measuredWidth or 0 end,
-                SetText = function(_, text)
-                    self.coloredLabel = text
-                    self.label = text:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "")
-                end,
-            }
-        end,
-    }
-    assert(not parent.counter, "Reuse the same counter when a frame is assigned another roll")
-    parent.counter = counter
-    return counter
+CreateFrame = function()
+    return { RegisterEvent = noop, SetScript = function(_, _, handler) eventHandler = handler end }
 end
 
-local function frame()
+local function createFontString(parent, _, layer, _, sublevel)
+    local text = {
+        layer = layer, sublevel = sublevel,
+        SetPoint = function(self, ...) self.point = { ... } end,
+        SetFont = function(self, font, size, flags) self.font, self.size, self.flags = font, size, flags end,
+        SetTextColor = function(self, ...) self.color = { ... } end,
+        SetText = function(self, value) self.value = value end,
+        SetShown = function(self, shown) self.shown = shown end,
+        Hide = function(self) self.shown = false end,
+    }
+    parent.text[#parent.text + 1] = text
+    return text
+end
+
+local function frame(hasDisenchant)
     local scripts = {}
+    local buttons = {}
+    for _, name in ipairs({ "NeedButton", "GreedButton", "PassButton", "TransmogButton", "DisenchantButton" }) do
+        if name ~= "DisenchantButton" or hasDisenchant then
+            buttons[name] = { text = {}, CreateFontString = createFontString }
+        end
+    end
     return {
+        text = {}, CreateFontString = createFontString, LootButtonContainer = buttons, Timer = {},
         IsVisible = function(self) return self.shown end,
         HookScript = function(_, script, callback)
             assert(not scripts[script])
@@ -49,11 +47,30 @@ local function frame()
     }
 end
 
+local function overlays(frame)
+    local buttons = frame.LootButtonContainer
+    local badges = {}
+    for name, button in pairs(buttons) do
+        assert(#button.text == 1, "Reuse the same counter when a frame is assigned another roll")
+        local badge = button.text[1]
+        assert(badge.point[1] == "BOTTOMRIGHT" and badge.point[2] == button and badge.point[3] == "BOTTOMRIGHT")
+        assert(badge.font == STANDARD_TEXT_FONT and badge.size == 13 and badge.flags == "THICKOUTLINE")
+        assert(badge.layer == "OVERLAY" and badge.sublevel == 7)
+        badges[name] = badge
+    end
+    assert(#frame.text == 2 and frame.text[1].point[2] == frame.Timer)
+    return badges, frame.text[1], frame.text[2]
+end
+
+local function visibleText(text)
+    if text and text.shown then return text.value end
+end
+
 local function event(name, ...)
     eventHandler(nil, name, ...)
 end
 
-GroupLootFrame1, GroupLootFrame2 = frame(), frame()
+GroupLootFrame1, GroupLootFrame2 = frame(), frame(true)
 SlashCmdList, C_Timer = {}, { After = noop }
 GetNumGroupMembers = function() return groupSize end
 GetLootRollItemLink = function(rollID) return items[rollID] end
@@ -81,9 +98,14 @@ event("START_LOOT_ROLL", 71, 60000, 11)
 GroupLootFrame1:showRoll(71)
 GroupLootFrame2:showRoll(72)
 event("START_LOOT_ROLL", 72, 60000, 12)
-local a, b = GroupLootFrame1.counter, GroupLootFrame2.counter
-assert(a.shown and b.shown and a.label == "Need: 0   Greed: 0   Pass: 0   Waiting: 5")
-assert(a.font == STANDARD_TEXT_FONT and a.size == 13 and a.flags == "OUTLINE")
+local a, aWaiting, aUnavailable = overlays(GroupLootFrame1)
+local b, bWaiting, bUnavailable = overlays(GroupLootFrame2)
+assert(visibleText(aWaiting) == "5 waiting" and visibleText(bWaiting) == "5 waiting")
+for _, badge in pairs(a) do assert(not badge.shown) end
+assert(a.NeedButton.color[2] > a.NeedButton.color[1])
+assert(a.GreedButton.color[1] > a.GreedButton.color[2])
+assert(a.PassButton.color[1] > 0.6 and a.PassButton.color[3] < 0.8)
+assert(table.concat(aWaiting.color, ",") == "1,1,1")
 
 event("CHAT_MSG_LOOT", room .. "Mina has selected Need for: " .. ring)
 event("CHAT_MSG_LOOT", room .. "Mina has selected Need for: " .. ring)
@@ -92,21 +114,21 @@ event("CHAT_MSG_LOOT", room .. "Tavi passed on: " .. ring)
 event("CHAT_MSG_LOOT", room .. "You passed on: " .. ring)
 event("CHAT_MSG_LOOT", "Tess automatically passed on: " .. ring .. " because she cannot loot that item.")
 event("CHAT_MSG_LOOT", secret)
-assert(a.label == "Need: 1   Greed: 0   Pass: 3   Waiting: 1", a.label)
-assert(a.coloredLabel == "|cff65f56dNeed: 1|r   |cffffd15aGreed: 0|r   |cffb1bac7Pass: 3|r   |cffffffffWaiting: 1|r")
-assert(b.label == "Need: 0   Greed: 1   Pass: 0   Waiting: 4", b.label)
+assert(visibleText(a.NeedButton) == 1 and not a.GreedButton.shown and visibleText(a.PassButton) == 3)
+assert(visibleText(aWaiting) == "1 waiting")
+assert(not b.NeedButton.shown and visibleText(b.GreedButton) == 1 and not b.PassButton.shown)
+assert(visibleText(bWaiting) == "4 waiting")
 event("CHAT_MSG_LOOT", room .. "Jem has selected Disenchant for: " .. staff)
-assert(b.label == "Need: 0   Greed: 1   Pass: 0   Disenchant: 1   Waiting: 3", b.label)
-assert(b.coloredLabel:find("|cffceaaf6Disenchant: 1|r", 1, true))
+assert(visibleText(b.DisenchantButton) == 1 and visibleText(bWaiting) == "3 waiting")
 groupSize = 6
 event("GROUP_ROSTER_UPDATE")
-assert(a.label:find("Waiting: 2", 1, true))
+assert(visibleText(aWaiting) == "2 waiting")
 
 event("LOOT_ROLLS_COMPLETE", 11)
-assert(not a.shown and b.shown)
+assert(not aWaiting.shown and not a.NeedButton.shown and bWaiting.shown)
 GroupLootFrame1:hideRoll()
 GroupLootFrame2:hideRoll()
-assert(not b.shown)
+assert(not bWaiting.shown and not b.GreedButton.shown and not b.DisenchantButton.shown)
 
 Enum = { EncounterLootDropRollState = { NeedMainSpec = 0, NeedOffSpec = 1, Transmog = 2, Greed = 3, NoRoll = 4, Pass = 5 } }
 local freshDrop = { itemHyperlink = ring, lootListKey = 900, startTime = 99, duration = 60,
@@ -120,25 +142,26 @@ C_LootHistory = {
 }
 items[73], items[74] = ring, ring
 GroupLootFrame1:showRoll(73)
-assert(a.label == "Need: 1   Greed: 0   Pass: 1   Waiting: 1", a.label)
+assert(overlays(GroupLootFrame1).NeedButton == a.NeedButton)
+assert(visibleText(a.NeedButton) == 1 and not a.GreedButton.shown and visibleText(a.PassButton) == 1)
+assert(visibleText(aWaiting) == "1 waiting")
 freshDrop.rollInfos[3].state = 2
-a.measuredWidth = 320
 event("LOOT_HISTORY_UPDATE_DROP", 1, 900)
-assert(a.label == "Need: 1   Greed: 0   Pass: 1   Transmogrification: 1   Waiting: 0", a.label)
-assert(a.coloredLabel:find("|cff74d6ffTransmogrification: 1|r", 1, true) and a.size == 11)
+assert(visibleText(a.TransmogButton) == 1 and not aWaiting.shown)
 ns.SetModuleEnabled("lootrolls", false)
-assert(not a.shown)
+assert(not a.TransmogButton.shown and not a.NeedButton.shown)
 ns.SetModuleEnabled("lootrolls", true)
-assert(a.shown and a.label:find("Transmogrification: 1", 1, true))
+assert(visibleText(a.TransmogButton) == 1)
 
 event("START_LOOT_ROLL", 74, 60000)
 GroupLootFrame2:showRoll(74)
-assert(a.label:find("identical items", 1, true) and b.label == a.label)
+assert(visibleText(aUnavailable):find("identical items", 1, true) and visibleText(bUnavailable) == aUnavailable.value)
+assert(not aWaiting.shown and not a.NeedButton.shown and not a.TransmogButton.shown)
 event("CANCEL_LOOT_ROLL", 74)
-assert(a.shown and not b.shown)
+assert(aUnavailable.shown and not bUnavailable.shown)
 event("CHAT_MSG_LOOT", room .. "Mina has selected Need for: " .. ring)
-assert(a.label:find("identical items", 1, true))
+assert(visibleText(aUnavailable):find("identical items", 1, true))
 event("CANCEL_ALL_LOOT_ROLLS")
-assert(not a.shown and not b.shown)
+assert(not aUnavailable.shown and not bUnavailable.shown)
 
 print("loot roll tracker tests passed")
