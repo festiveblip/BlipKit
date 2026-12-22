@@ -129,7 +129,7 @@ local function selectPage(id)
 end
 
 local function addPage(parent, id, title, summary, index)
-    local control = place(button(parent, title, 164, function() selectPage(id) end), parent, 18, 86 + index * 34)
+    local control = place(button(parent, title, 164, function() selectPage(id) end), parent, 18, 86 + index * 31)
     control.text:ClearAllPoints()
     control.text:SetPoint("LEFT", 12, 0)
     control.active = fill(control, "ARTWORK", unpack(accent))
@@ -211,6 +211,7 @@ local summaries = {
     killindicator = "Show remaining DoT damage and estimate Ferocious Bite damage.",
     trinkets = "Use or swap equipped trinkets from a movable two-slot bar.",
     fishing = "Swap fishing gear and use one action key to cast and catch.",
+    lootrolls = "Show the group's choices and how many players are still waiting on each loot roll.",
 }
 
 local function addControls(id, page, settings, controls)

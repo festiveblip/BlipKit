@@ -32,7 +32,7 @@ Open **BlipKit Settings** with `/bk` or `/blip`, by left-clicking the **BK** min
 
 **New in 1.2.1:** BlipKit registers its launcher with LibDataBroker and LibDBIcon so minimap button collectors can find it. Existing visibility and position settings carry over. The Trinket Menu bar and flyout now use a flat, borderless style. Kill Indicator replaces the static 20% tick with an estimate of remaining DoT damage and a skull when that damage is expected to be lethal.
 
-All modules are enabled by default. Run `/bk modules` to list the toggleable modules and `/bk enable <module>` or `/bk disable <module>` to change one: `gear` (Gear Upgrades), `tsm` (TSM Markers), `dungeons` (Dungeon Browser), `dialogkey` (DialogKey), `guidetarget` (Guide Target), `procs` (Proc Alerts), `combattext` (Combat Text), `killindicator` (Kill Indicator), `trinkets` (Trinket Menu), or `fishing` (Fishing). Sparkles is always on. Choices are saved per character. The browser can still compare against owned gear when gear badges are disabled. Every `/bk` command also works with `/blip`.
+All modules are enabled by default. Run `/bk modules` to list the toggleable modules and `/bk enable <module>` or `/bk disable <module>` to change one: `gear` (Gear Upgrades), `tsm` (TSM Markers), `dungeons` (Dungeon Browser), `dialogkey` (DialogKey), `guidetarget` (Guide Target), `procs` (Proc Alerts), `combattext` (Combat Text), `killindicator` (Kill Indicator), `trinkets` (Trinket Menu), `fishing` (Fishing), or `lootrolls` (Group Loot Rolls). Sparkles is always on. Choices are saved per character. The browser can still compare against owned gear when gear badges are disabled. Every `/bk` command also works with `/blip`.
 
 - `/bk help` lists the commands. `/bk toggle` suspends or resumes both kinds of item markers and their tooltip lines without changing individual module settings or disabling other features.
 - `/bk refresh` rescores with current weights and the latest accessible bank contents, and refreshes TSM prices. Closing the bank retains the last scanned contents; reopen it after bank changes made on another character.
@@ -55,6 +55,10 @@ The bag and bank overlays work on Blizzard's standard buttons and through the El
 **E** reads TSM's live `NumExpires` price source: expired **units** since the last recorded non-vendor sale, not cancelled auctions. TSM drops expiration records older than 180 days when it loads its ledger. TSM 4.15.13 has public item, group, profile and price APIs but no public operation API, so the badge reads the active group's operation settings from `TradeSkillMasterDB` without modifying them. A TSM update that changes this layout may hide the badge. After editing operations, use `/bk refresh` to update visible badges.
 
 Loot rolls, the loot window, merchants and buyback, quest item rewards, the first item shown on an inbox row, open-mail attachments, and incoming trade slots show specs for gear that would improve the comparison setup if acquired. Each offer is compared as a new copy. Unusable items are not marked as upgrades. **V** on these panels is limited to loot known to remain unbound and incoming tradable items; it does not assess merchant or buyback prices.
+
+## Group Loot Rolls
+
+A line under each standard group loot prompt shows how many players chose Need, Greed, or Pass, and how many have yet to choose. It uses Blizzard's loot history when it can match the item and otherwise counts roll messages received in chat; in that case Waiting is estimated from the group size. If identical copies are up for roll at the same time, the tracker does not guess which copy a response belongs to. To hide the counts, turn off **Group Loot Rolls** in `/bk`.
 
 ## Dungeon Browser
 
@@ -144,7 +148,7 @@ Bind **Guide Target** under **Key Bindings → AddOns → BlipKit**. You can bin
 
 Add a Lua file to `BlipKit/BlipKit.toc` and call `ns.RegisterModule(id, { name = "…", init = …, setEnabled = …, commands = … })` to add a module. The core owns slash dispatch and persistence; `init(settings)` can initialize defaults and `setEnabled(enabled)` can update UI immediately. Modules can subscribe through `ns.OnEvent` and `ns.OnRefresh`, and use `ns.IsEnabled(id)` to gate their work.
 
-From the repo root, run `texlua tests/rules.lua`, `texlua tests/runtime.lua`, `texlua tests/procs.lua`, `texlua tests/trinkets.lua`, `texlua tests/fishing.lua`, `texlua tests/combattext.lua`, and `texlua tests/guidetarget.lua`.
+From the repo root, run `texlua tests/rules.lua`, `texlua tests/runtime.lua`, `texlua tests/procs.lua`, `texlua tests/trinkets.lua`, `texlua tests/fishing.lua`, `texlua tests/combattext.lua`, `texlua tests/guidetarget.lua`, and `texlua tests/lootrolls.lua`.
 
 For a UI smoke test in the WoW Forever build of wow-ui-sim, run `wow-sim --no-saved-vars --addons-path "$PWD" --exec-lua @"$PWD/tests/settings-wowf.lua" lua-errors`.
 

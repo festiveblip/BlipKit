@@ -86,6 +86,12 @@ control(BlipKitAddonOptions, "Open BlipKit Settings"):Click()
 assert(window:IsVisible())
 
 local modules = BlipKitDB.modules
+control(window, "Group Loot Rolls"):Click()
+local lootRollToggle = control(window, "Enable Group Loot Rolls")
+lootRollToggle:Click()
+assert(not modules.lootrolls.enabled)
+lootRollToggle:Click()
+assert(modules.lootrolls.enabled)
 for _, module in ipairs({
     { "tsm", "TSM Markers" }, { "gear", "Gear Upgrades" }, { "dungeons", "Dungeon Browser" },
     { "dialogkey", "DialogKey" }, { "procs", "Proc Alerts" }, { "killindicator", "Kill Indicator" },
