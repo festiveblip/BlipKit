@@ -1,5 +1,5 @@
 local _, ns = ...
-local settings, position, bar, menu, shield, active, dragging, loggedIn
+local settings, position, bar, menu, shield, active, dragging, loggedIn, menuWidth, menuHeight
 local slots, choices, queued = {}, {}, {}
 local bagNames = { "Backpack", "Bag_1", "Bag_2", "Bag_3", "Bag_4", "ReagentBag" }
 local defaultPosition = { point = "CENTER", x = 0, y = -150 }
@@ -204,15 +204,15 @@ local function placeMenu(width, height)
     menu.tooltipAnchor = "ANCHOR_RIGHT"
     if slots[2].vertical then
         if growPositive(x, centerX, UIParent:GetWidth(), bar:GetWidth(), width) then
-            menu:SetPoint("TOPLEFT", bar, "TOPRIGHT")
+            menu:SetPoint("TOPLEFT", active, "TOPRIGHT")
             menu.tooltipAnchor = "ANCHOR_LEFT"
         else
-            menu:SetPoint("TOPRIGHT", bar, "TOPLEFT")
+            menu:SetPoint("TOPRIGHT", active, "TOPLEFT")
         end
     elseif growPositive(y, centerY, UIParent:GetHeight(), bar:GetHeight(), height) then
-        menu:SetPoint("BOTTOMLEFT", bar, "TOPLEFT")
+        menu:SetPoint("BOTTOMLEFT", active, "TOPLEFT")
     else
-        menu:SetPoint("TOPLEFT", bar, "BOTTOMLEFT")
+        menu:SetPoint("TOPLEFT", active, "BOTTOMLEFT")
     end
 end
 
@@ -236,17 +236,20 @@ local function refreshMenu()
         button:Hide()
     end
     menu.empty:SetShown(#entries == 0)
-    local width = #entries == 0 and 108 or math.min(#entries, columns) * (size + gap) - gap
-    local height = math.max(1, math.ceil(#entries / columns)) * (size + gap) - gap
-    menu:SetSize(width, height)
-    placeMenu(width, height)
+    menuWidth = #entries == 0 and 108 or math.min(#entries, columns) * (size + gap) - gap
+    menuHeight = math.max(1, math.ceil(#entries / columns)) * (size + gap) - gap
+    menu:SetSize(menuWidth, menuHeight)
+    placeMenu(menuWidth, menuHeight)
     refreshCooldowns()
 end
 
 local function openMenu(button)
     if not visible() or dragging then return end
     if active then
-        active = button
+        if active ~= button then
+            active = button
+            placeMenu(menuWidth, menuHeight)
+        end
         return
     end
     active = button

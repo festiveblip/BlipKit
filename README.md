@@ -46,7 +46,7 @@ All modules are enabled by default. Run `/bk modules` to list the toggleable mod
 - `/bk refresh` rescores with current weights and the latest accessible bank contents, and refreshes TSM prices. Closing the bank retains the last scanned contents; reopen it after bank changes made on another character.
 - `/bk status` shows the version, marker state, and scoring provider for each spec.
 - `/bk debug <item link>` shows the item's scores and competing owned items, plus TSM group, expiration count, limits, and watch diagnostics, even for non-gear items. Open the bag or bank containing the item first to include the button's binding status.
-- `/bk trinkets` (or `/bk tm`) toggles the Trinket Menu. Left-click an equipped trinket to use it, or hover its slot to pick a replacement from your bags. The flyout opens toward the nearer screen edge when there's room. Swaps selected in combat are queued until combat ends; right-click the slot to cancel. The bar position is shared across characters. Use `lock` / `unlock` to control dragging, `orient` to rotate, or `reset` to restore the default position for all characters.
+- `/bk trinkets` (or `/bk tm`) toggles the Trinket Menu. Left-click an equipped trinket to use it, or hover its slot to pick a replacement from your bags. The flyout anchors to the hovered slot and opens toward the nearer screen edge when there's room. Swaps selected in combat are queued until combat ends; right-click the slot to cancel. The bar position is shared across characters. Use `lock` / `unlock` to control dragging, `orient` to rotate, or `reset` to restore the default position for all characters.
 
 ## Markers
 
