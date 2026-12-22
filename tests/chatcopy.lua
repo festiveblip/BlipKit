@@ -18,8 +18,11 @@ StaticPopup_Show = function(which, name, _, snapshot)
     return {}
 end
 InCombatLockdown = function() return combat end
-UnitName = function(unit) assert(unit == "player"); return character end
+local surname, fullName, rawRealm
+UnitName = function(unit) assert(unit == "player"); return character, surname end
+UnitFullName = function(unit) assert(unit == "player"); return fullName end
 GetNormalizedRealmName = function() return realm end
+GetRealmName = function() return rawRealm end
 GetServerTime = function() return 12345 end
 Constants = { ChatFrameConstants = { MaxChatWindows = 6 } }
 
@@ -185,4 +188,25 @@ slash("chat save")
 slash("chat apply alt-forever")
 StaticPopupDialogs[popup].OnAccept(nil, confirmation)
 assert(windows[1].name == "New choice" and messages[#messages]:find("/reload"))
+
+character, surname, realm, rawRealm = "Mae", "Oak", "", "Display Realm"
+slash("chat save")
+assert(BlipKitAccountDB.chatSnapshots["Mae Oak-Display Realm"], "An empty normalized realm must fall back to the display realm")
+rawRealm = ""
+slash("chat save")
+local fallback = assert(BlipKitAccountDB.chatSnapshots["Mae Oak-Forever"], "Empty realm names must not block saving")
+realm, rawRealm = nil, nil
+slash("chat save")
+assert(BlipKitAccountDB.chatSnapshots["Mae Oak-Forever"] ~= fallback, "Nil realm names use the same fallback key")
+character, surname, fullName = "", nil, "Mae Elm"
+slash("chat save")
+assert(BlipKitAccountDB.chatSnapshots["Mae Elm-Forever"], "Use the full name if UnitName is not ready")
+character, fullName = nil, nil
+local count = #ns.ChatCopy.List()
+slash("chat save")
+assert(#ns.ChatCopy.List() == count and messages[#messages]:find("Try saving again"), "Don't save an unidentified character")
+character = "Ready"
+slash("chat save")
+assert(BlipKitAccountDB.chatSnapshots["Ready-Forever"], "Retry resolves the name after it becomes available")
+
 originalPrint("BlipKit chat settings tests passed")

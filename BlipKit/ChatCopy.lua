@@ -51,13 +51,31 @@ local function channelID(name)
     if index and index > 0 then return index end
 end
 
+local function nonempty(value)
+    return ns.CanAccess(value) and type(value) == "string" and value ~= "" and value or nil
+end
+
+local function characterSource()
+    local name, surname
+    if UnitName then name, surname = UnitName("player") end
+    name = nonempty(name)
+    surname = name and nonempty(surname)
+    if not name and UnitFullName then name = nonempty(UnitFullName("player")) end
+    if not name then return end
+    if surname then
+        local separator = Constants and Constants.CharacterNameSeparatorConsts
+        name = name .. (separator and separator.CHARACTERNAME_SURNAME_SEPARATOR or " ") .. surname
+    end
+    local realm = nonempty(GetNormalizedRealmName and GetNormalizedRealmName())
+        or nonempty(GetRealmName and GetRealmName()) or "Forever"
+    return name .. "-" .. realm
+end
+
 local function save()
     if inCombat() then return print("Save chat settings after combat.") end
     if not supported() then return print("Chat settings are unavailable on this client.") end
-    local name = UnitName and UnitName("player")
-    local realm = GetNormalizedRealmName and GetNormalizedRealmName() or GetRealmName and GetRealmName()
-    if not name or not realm or realm == "" then return print("Could not identify this character.") end
-    local source = name .. "-" .. realm
+    local source = characterSource()
+    if not source then return print("Character name is not available yet. Try saving again in a moment.") end
     local snapshot = { windows = {}, colors = {}, channelColors = {}, cvars = {},
         source = source, savedAt = GetServerTime and GetServerTime() or time and time() }
     local getWindow = FCF_GetChatWindowInfo or GetChatWindowInfo
