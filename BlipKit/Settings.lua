@@ -128,8 +128,8 @@ local function selectPage(id)
     ns.RefreshSettings()
 end
 
-local function addPage(parent, id, title, summary, index)
-    local control = place(button(parent, title, 164, function() selectPage(id) end), parent, 18, 86 + index * 31)
+local function addPage(parent, id, title, summary, index, spacing)
+    local control = place(button(parent, title, 164, function() selectPage(id) end), parent, 18, 86 + index * spacing)
     control.text:ClearAllPoints()
     control.text:SetPoint("LEFT", 12, 0)
     control.active = fill(control, "ARTWORK", unpack(accent))
@@ -212,7 +212,43 @@ local summaries = {
     trinkets = "Use or swap equipped trinkets from a movable two-slot bar.",
     fishing = "Swap fishing gear and use one action key to cast and catch.",
     lootrolls = "Show the group's choices and how many players are still waiting on each loot roll.",
+    chat = "Save your main's chat setup and apply it on your alts.",
 }
+
+local function chatControls(controls)
+    local sources, index, selectedSource = {}, 1
+    local function browse(offset)
+        if #sources == 0 then return end
+        index = (index - 1 + offset) % #sources + 1
+        selectedSource = sources[index]
+        ns.RefreshSettings()
+    end
+    local function act(action)
+        if selectedSource then ns.RunCommand("chat " .. action .. " " .. selectedSource) end
+    end
+    place(button(controls, "Save from this character", 206, run("chat save")), controls, 0, 0)
+    paragraph(controls, "Saving again replaces this character's previous snapshot.", 38)
+    local caption = paragraph(controls, "", 88)
+    local previous = place(button(controls, "Previous", 88, function() browse(-1) end), controls, 0, 118)
+    local nextSource = place(button(controls, "Next", 68, function() browse(1) end), controls, 98, 118)
+    local apply = place(button(controls, "Apply snapshot", 132, function() act("apply") end), controls, 0, 163)
+    local delete = place(button(controls, "Delete snapshot", 132, function() act("delete") end), controls, 142, 163)
+    paragraph(controls, "Applying a snapshot replaces this character's chat setup. Save it first if you want a backup.", 206)
+    watch(function()
+        sources = ns.ChatCopy.List()
+        index = 1
+        for i, source in ipairs(sources) do
+            if source == selectedSource then index = i break end
+        end
+        selectedSource = sources[index]
+        caption:SetText(selectedSource and ("Snapshot %d of %d: %s"):format(index, #sources, selectedSource)
+            or "No saved chat snapshots.")
+        previous:SetEnabled(#sources > 1)
+        nextSource:SetEnabled(#sources > 1)
+        apply:SetEnabled(selectedSource ~= nil)
+        delete:SetEnabled(selectedSource ~= nil)
+    end)
+end
 
 local function addControls(id, page, settings, controls)
     if id == "gear" or id == "tsm" then
@@ -315,6 +351,8 @@ local function addControls(id, page, settings, controls)
             function(value) ns.RunCommand("fishing save " .. value) end, nil, true)
         place(button(controls, "Save gear", 94, save), controls, 300, 257)
         place(button(controls, "Clear set", 90, run("fishing clear")), controls, 404, 257)
+    elseif id == "chat" then
+        chatControls(controls)
     end
 end
 
@@ -346,10 +384,11 @@ local function buildWindow()
     local close = button(header, "Close", 65, function() window:Hide() end)
     close:SetPoint("RIGHT", -16, 0)
 
-    general(addPage(window, "general", "General", "Manage shared settings and item diagnostics.", 0))
     local order, modules, settings = ns.ModuleSettings()
+    local spacing = math.min(34, math.floor(376 / (#order + 1)))
+    general(addPage(window, "general", "General", "Manage shared settings and item diagnostics.", 0, spacing))
     for index, id in ipairs(order) do
-        local page = addPage(window, id, modules[id].name, summaries[id] or "", index)
+        local page = addPage(window, id, modules[id].name, summaries[id] or "", index, spacing)
         local controls = CreateFrame("Frame", nil, page)
         controls:SetPoint("TOPLEFT", 0, -94)
         controls:SetPoint("BOTTOMRIGHT")
@@ -371,7 +410,7 @@ local function buildWindow()
         addControls(id, page, settings[id], controls)
     end
     local sparkles = addPage(window, "sparkles", "Sparkles",
-        "Highlight nearby interactable objects and keep native quest-loot sparkles on.", #order + 1)
+        "Highlight nearby interactable objects and keep native quest-loot sparkles on.", #order + 1, spacing)
     paragraph(sparkles, "Always on. Custom effects pause in combat and during Fishing Mode.", 66)
     selectPage("general")
 end

@@ -10,6 +10,8 @@ In WoWUp, choose **Install from URL** and enter `https://github.com/festiveblip/
 
 Open **BlipKit Settings** with `/bk` or `/blip`, by left-clicking the **BK** minimap button, or from **Options → AddOns → BlipKit**. If you use a minimap button collector such as EllesmereUI's, look for **BK** in its button group. From settings you can enable modules, change their options, open the Dungeon Browser, and use tools like marker refresh and item diagnostics. Drag the button around the map to reposition it when it's not in a collector; hide or reset it from **General**.
 
+**New in 1.3.20:** Save your main's chat settings and apply them on your alts from the **Chat Settings** tab.
+
 **New in 1.3.16:** Guide Target runs Polestar targeting whether action buttons fire on key press or on release.
 
 **New in 1.3.13:** Combat Text starts farther inside the right side of the screen and keeps the full scrolling labels visible at the edges.
@@ -32,9 +34,11 @@ Open **BlipKit Settings** with `/bk` or `/blip`, by left-clicking the **BK** min
 
 **New in 1.2.1:** BlipKit registers its launcher with LibDataBroker and LibDBIcon so minimap button collectors can find it. Existing visibility and position settings carry over. The Trinket Menu bar and flyout now use a flat, borderless style. Kill Indicator replaces the static 20% tick with an estimate of remaining DoT damage and a skull when that damage is expected to be lethal.
 
-All modules are enabled by default. Run `/bk modules` to list the toggleable modules and `/bk enable <module>` or `/bk disable <module>` to change one: `gear` (Gear Upgrades), `tsm` (TSM Markers), `dungeons` (Dungeon Browser), `dialogkey` (DialogKey), `guidetarget` (Guide Target), `procs` (Proc Alerts), `combattext` (Combat Text), `killindicator` (Kill Indicator), `trinkets` (Trinket Menu), `fishing` (Fishing), or `lootrolls` (Group Loot Rolls). Sparkles is always on. Choices are saved per character. The browser can still compare against owned gear when gear badges are disabled. Every `/bk` command also works with `/blip`.
+All modules are enabled by default. Run `/bk modules` to list the toggleable modules and `/bk enable <module>` or `/bk disable <module>` to change one: `gear` (Gear Upgrades), `tsm` (TSM Markers), `dungeons` (Dungeon Browser), `dialogkey` (DialogKey), `guidetarget` (Guide Target), `procs` (Proc Alerts), `combattext` (Combat Text), `killindicator` (Kill Indicator), `trinkets` (Trinket Menu), `fishing` (Fishing), `lootrolls` (Group Loot Rolls), or `chat` (Chat Settings). Sparkles is always on. Choices are saved per character. The browser can still compare against owned gear when gear badges are disabled. Every `/bk` command also works with `/blip`.
 
 - `/bk help` lists the commands. `/bk toggle` suspends or resumes both kinds of item markers and their tooltip lines without changing individual module settings or disabling other features.
+- On your main, open **Chat Settings** and click **Save from this character**. Log into an alt on the same WoW account and installation, select the snapshot, and click **Apply snapshot**. Confirm outside combat, then `/reload`. The copy replaces your alt's chat tabs, message groups and channel filters, fonts, colors, and supported chat preferences, including timestamps and class colors. Save your alt's setup first if you want a backup. Temporary conversations, chat history, the main chat frame's Edit Mode placement, and third-party chat addon profiles are not copied. Channels restricted to a zone, guild, community, or password may need to be joined manually.
+- The same actions are available as `/bk chat save`, `/bk chat list`, `/bk chat apply <character-realm>`, and `/bk chat delete <character-realm>`. Saving twice from one character updates that character's account-wide snapshot.
 - `/bk refresh` rescores with current weights and the latest accessible bank contents, and refreshes TSM prices. Closing the bank retains the last scanned contents; reopen it after bank changes made on another character.
 - `/bk status` shows the version, marker state, and scoring provider for each spec.
 - `/bk debug <item link>` shows the item's scores and competing owned items, plus TSM group, expiration count, limits, and watch diagnostics, even for non-gear items. Open the bag or bank containing the item first to include the button's binding status.
@@ -148,7 +152,7 @@ Bind **Guide Target** under **Key Bindings → AddOns → BlipKit**. You can bin
 
 Add a Lua file to `BlipKit/BlipKit.toc` and call `ns.RegisterModule(id, { name = "…", init = …, setEnabled = …, commands = … })` to add a module. The core owns slash dispatch and persistence; `init(settings)` can initialize defaults and `setEnabled(enabled)` can update UI immediately. Modules can subscribe through `ns.OnEvent` and `ns.OnRefresh`, and use `ns.IsEnabled(id)` to gate their work.
 
-From the repo root, run `texlua tests/rules.lua`, `texlua tests/runtime.lua`, `texlua tests/procs.lua`, `texlua tests/trinkets.lua`, `texlua tests/fishing.lua`, `texlua tests/combattext.lua`, `texlua tests/guidetarget.lua`, and `texlua tests/lootrolls.lua`.
+From the repo root, run `texlua tests/rules.lua`, `texlua tests/runtime.lua`, `texlua tests/procs.lua`, `texlua tests/trinkets.lua`, `texlua tests/fishing.lua`, `texlua tests/combattext.lua`, `texlua tests/guidetarget.lua`, `texlua tests/lootrolls.lua`, and `texlua tests/chatcopy.lua`.
 
 For a UI smoke test in the WoW Forever build of wow-ui-sim, run `wow-sim --no-saved-vars --addons-path "$PWD" --exec-lua @"$PWD/tests/settings-wowf.lua" lua-errors`.
 
