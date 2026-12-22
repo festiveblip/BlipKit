@@ -3,10 +3,6 @@ local items, groupSize, now = {}, 5, 100
 local secret = {}
 local function noop() end
 
-CreateFrame = function()
-    return { RegisterEvent = noop, SetScript = function(_, _, handler) eventHandler = handler end }
-end
-
 local function createFontString(parent, _, layer, _, sublevel)
     local text = {
         layer = layer, sublevel = sublevel,
@@ -24,17 +20,43 @@ local function createFontString(parent, _, layer, _, sublevel)
     return text
 end
 
+local function getLevel(self) return self.level end
+
+CreateFrame = function(_, _, parent)
+    if not parent then
+        return { RegisterEvent = noop, SetScript = function(_, _, handler) eventHandler = handler end }
+    end
+    assert(not parent.overlay, "Reuse the overlay when a frame is assigned another roll")
+    local overlay = {
+        text = {}, level = parent.level + 1, SetAllPoints = noop,
+        GetFrameLevel = getLevel, SetFrameLevel = function(self, level) self.level = level end,
+        CreateFontString = createFontString,
+        CreateTexture = function(self, _, layer, _, sublevel)
+            local texture = {
+                layer = layer, sublevel = sublevel,
+                SetPoint = noop, SetColorTexture = noop,
+                SetShown = function(self, shown) self.shown = shown end,
+                Hide = function(self) self.shown = false end,
+            }
+            self.backdrop = texture
+            return texture
+        end,
+    }
+    parent.overlay = overlay
+    return overlay
+end
+
 local function frame(hasDisenchant)
     local scripts = {}
-    local buttons = {}
+    local buttons = { level = 12, GetFrameLevel = getLevel }
     for _, name in ipairs({ "NeedButton", "GreedButton", "PassButton", "TransmogButton", "DisenchantButton" }) do
         if name ~= "DisenchantButton" or hasDisenchant then
-            buttons[name] = { text = {}, CreateFontString = createFontString }
+            buttons[name] = { level = 15, GetFrameLevel = getLevel, IsShown = function(self) return not self.hidden end }
         end
     end
     return {
-        text = {}, CreateFontString = createFontString, LootButtonContainer = buttons,
-        Timer = { width = 190, GetWidth = function(self) return self.width end },
+        level = 10, GetFrameLevel = getLevel, LootButtonContainer = buttons,
+        Timer = { level = 20, GetFrameLevel = getLevel, width = 190, GetWidth = function(self) return self.width end },
         IsVisible = function(self) return self.shown end,
         HookScript = function(_, script, callback)
             assert(not scripts[script])
@@ -53,17 +75,24 @@ end
 
 local function overlays(frame)
     local buttons = frame.LootButtonContainer
-    local badges = {}
-    for name, button in pairs(buttons) do
-        assert(#button.text == 1, "Reuse the same counter when a frame is assigned another roll")
-        local badge = button.text[1]
-        assert(badge.point[1] == "BOTTOMRIGHT" and badge.point[2] == button and badge.point[3] == "BOTTOMRIGHT")
-        assert(badge.font == STANDARD_TEXT_FONT and badge.size == 13 and badge.flags == "THICKOUTLINE")
+    local badges, waiting = {}
+    for _, badge in ipairs(frame.overlay.text) do
         assert(badge.layer == "OVERLAY" and badge.sublevel == 7)
-        badges[name] = badge
+        if badge.point[2] == frame.Timer then
+            waiting = badge
+        else
+            assert(badge.point[1] == "BOTTOMRIGHT" and badge.point[3] == "BOTTOMRIGHT")
+            assert(badge.font == STANDARD_TEXT_FONT and badge.size == 13 and badge.flags == "THICKOUTLINE")
+            for name, button in pairs(buttons) do
+                if badge.point[2] == button then
+                    assert(not badges[name])
+                    badges[name] = badge
+                end
+            end
+        end
     end
-    assert(#frame.text == 1 and frame.text[1].point[2] == frame.Timer)
-    return badges, frame.text[1]
+    assert(waiting and frame.overlay.backdrop.layer == "OVERLAY" and frame.overlay.backdrop.sublevel < waiting.sublevel)
+    return badges, waiting
 end
 
 local function visibleText(text)
@@ -105,6 +134,7 @@ event("START_LOOT_ROLL", 72, 60000, 12)
 local a, aWaiting = overlays(GroupLootFrame1)
 local b, bWaiting = overlays(GroupLootFrame2)
 assert(visibleText(aWaiting) == "5 waiting" and visibleText(bWaiting) == "5 waiting")
+assert(GroupLootFrame1.overlay.level == 25 and GroupLootFrame1.overlay.backdrop.shown)
 for _, badge in pairs(a) do assert(not badge.shown) end
 assert(a.NeedButton.color[2] > a.NeedButton.color[1])
 assert(a.GreedButton.color[1] > a.GreedButton.color[2])
@@ -122,14 +152,20 @@ assert(visibleText(a.NeedButton) == 1 and not a.GreedButton.shown and visibleTex
 assert(visibleText(aWaiting) == "1 waiting")
 assert(not b.NeedButton.shown and visibleText(b.GreedButton) == 1 and not b.PassButton.shown)
 assert(visibleText(bWaiting) == "4 waiting")
+GroupLootFrame2.LootButtonContainer.GreedButton.level = 30
+GroupLootFrame2.LootButtonContainer.GreedButton.hidden = true
+event("GROUP_ROSTER_UPDATE")
+assert(GroupLootFrame2.overlay.level == 35 and not b.GreedButton.shown)
+GroupLootFrame2.LootButtonContainer.GreedButton.hidden = false
 event("CHAT_MSG_LOOT", room .. "Jem has selected Disenchant for: " .. staff)
-assert(visibleText(b.DisenchantButton) == 1 and visibleText(bWaiting) == "3 waiting")
+assert(visibleText(b.DisenchantButton) == 1 and visibleText(bWaiting) == "3 waiting" and visibleText(b.GreedButton) == 1)
 groupSize = 6
 event("GROUP_ROSTER_UPDATE")
 assert(visibleText(aWaiting) == "2 waiting")
 
 event("LOOT_ROLLS_COMPLETE", 11)
 assert(not aWaiting.shown and not a.NeedButton.shown and bWaiting.shown)
+assert(not GroupLootFrame1.overlay.backdrop.shown and GroupLootFrame2.overlay.backdrop.shown)
 GroupLootFrame1:hideRoll()
 GroupLootFrame2:hideRoll()
 assert(not bWaiting.shown and not b.GreedButton.shown and not b.DisenchantButton.shown)

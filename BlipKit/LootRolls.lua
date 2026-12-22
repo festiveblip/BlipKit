@@ -49,8 +49,9 @@ local function clear(rollID)
     for _, counter in pairs(counters) do
         if counter.rollID == rollID then
             counter.rollID = nil
-            for _, badge in pairs(counter.badges) do badge:Hide() end
+            for _, badge in pairs(counter.badges) do badge.text:Hide() end
             counter.waiting:Hide()
+            counter.backdrop:Hide()
         end
     end
     local roll = rolls[rollID]
@@ -179,14 +180,26 @@ local function setWaiting(counter, counts, group)
         end
     end
     text:SetShown(shown or false)
+    counter.backdrop:SetShown(shown or false)
+end
+
+local function updateLayer(frame, counter)
+    local level = math.max(frame:GetFrameLevel(), counter.timer:GetFrameLevel(), counter.container:GetFrameLevel())
+    for _, badge in pairs(counter.badges) do
+        level = math.max(level, badge.button:GetFrameLevel())
+    end
+    if counter.overlay:GetFrameLevel() ~= level + 5 then
+        counter.overlay:SetFrameLevel(level + 5)
+    end
 end
 
 local function refresh()
     if not ns.IsEnabled(id) then return end
     for rollID in pairs(rolls) do track(rollID) end
     local history, pooled = nil, {}
-    for _, counter in pairs(counters) do
+    for frame, counter in pairs(counters) do
         if counter.rollID then
+            updateLayer(frame, counter)
             local roll = rolls[counter.rollID]
             local group = roll.group
             local counts
@@ -200,8 +213,9 @@ local function refresh()
             end
             for choice, badge in pairs(counter.badges) do
                 local count = counts and counts[choice]
-                if count and count > 0 then badge:SetText(count) end
-                badge:SetShown(count and count > 0 or false)
+                local shown = count and count > 0 and badge.button:IsShown()
+                if shown then badge.text:SetText(count) end
+                badge.text:SetShown(shown or false)
             end
             setWaiting(counter, counts, group)
         end
@@ -213,25 +227,30 @@ local function attach(frame)
     if not (ns.IsEnabled(id) and frame:IsVisible() and readable(rollID, "number")) then return end
     local counter = counters[frame]
     if not counter then
-        counter = { badges = {} }
+        local overlay = CreateFrame("Frame", nil, frame)
+        overlay:SetAllPoints(frame)
         local container = frame.LootButtonContainer or frame
+        counter = { overlay = overlay, container = container, timer = frame.Timer or frame, badges = {} }
         for choice, style in pairs(buttonBadges) do
             local button = container[style[1]]
             if button then
-                local badge = overlayText(button, 13)
+                local badge = overlayText(overlay, 13)
                 badge:SetPoint("BOTTOMRIGHT", button, "BOTTOMRIGHT", -1, 1)
                 badge:SetTextColor(style[2], style[3], style[4])
-                counter.badges[choice] = badge
+                counter.badges[choice] = { button = button, text = badge }
             end
         end
-        counter.timer = frame.Timer or frame
-        counter.waiting = overlayText(frame, 10)
+        counter.waiting = overlayText(overlay, 10)
         if frame.Timer then
             counter.waiting:SetPoint("RIGHT", frame.Timer, "RIGHT", -4, 0)
         else
             counter.waiting:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", -6, 4)
         end
         counter.waiting:SetTextColor(1, 1, 1)
+        counter.backdrop = overlay:CreateTexture(nil, "OVERLAY", nil, 6)
+        counter.backdrop:SetColorTexture(0.04, 0.04, 0.05, 0.95)
+        counter.backdrop:SetPoint("TOPLEFT", counter.waiting, "TOPLEFT", -2, 0)
+        counter.backdrop:SetPoint("BOTTOMRIGHT", counter.waiting, "BOTTOMRIGHT", 2, 0)
         counters[frame] = counter
     end
     if counter.rollID and counter.rollID ~= rollID then clear(counter.rollID) end
