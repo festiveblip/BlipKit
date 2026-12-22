@@ -10,7 +10,7 @@ In WoWUp, choose **Install from URL** and enter `https://github.com/festiveblip/
 
 Open **BlipKit Settings** with `/bk` or `/blip`, by left-clicking the **BK** minimap button, or from **Options → AddOns → BlipKit**. If you use a minimap button collector such as EllesmereUI's, look for **BK** in its button group. From settings you can enable modules, change their options, open the Dungeon Browser, and use tools like marker refresh and item diagnostics. Drag the button around the map to reposition it when it's not in a collector; hide or reset it from **General**.
 
-**New in 1.3.29:** **Onyxia Buff Alert** plays a raid-warning sound on the Master channel and shows an on-screen warning when Rallying Cry of the Dragonslayer is newly applied or refreshed to two hours. A buff you already have when you log in, reload, or change zones won't trigger it. Turn it off in `/bk` → **Onyxia Buff Alert** or with `/bk disable onyxia`.
+**New in 1.3.30:** **Onyxia Buff Alert** plays a raid-warning sound on the Master channel and shows an on-screen warning when you gain Rallying Cry of the Dragonslayer. A refresh to two hours alerts only if the old buff had **less than 90 minutes** left. A buff you already have when you log in, reload, or change zones won't trigger it. Turn it off in `/bk` → **Onyxia Buff Alert** or with `/bk disable onyxia`.
 
 **New in 1.3.27:** BlipKit's settings and overlays, including Combat Text's Hurricane count, use EllesmereUI's global font when installed. Without EllesmereUI, they keep their usual WoW fonts.
 

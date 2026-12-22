@@ -290,6 +290,7 @@ local function addControls(id, page, settings, controls)
         })
     elseif id == "onyxia" then
         paragraph(controls, "The raid-warning sound plays on the Master channel. A buff you already have when you log in, reload, or change zones won't trigger it.", 0)
+        paragraph(controls, "A new buff alerts normally. A refresh to two hours alerts only if less than 90 minutes remained.", 40)
     elseif id == "killindicator" then
         checkbox(controls, "Show Ferocious Bite damage", 0, 0, function() return settings.bite end,
             ns.KillIndicatorBite.setEnabled)

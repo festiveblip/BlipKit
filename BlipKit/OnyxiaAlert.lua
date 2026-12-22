@@ -2,6 +2,7 @@ local _, ns = ...
 local id = "onyxia"
 local spellID, spellName = 22888, "Rallying Cry of the Dragonslayer"
 local fullDuration, fullTolerance, worldEntryGrace = 7200, 60, 3
+local refreshThreshold = 90 * 60
 local canAccess = ns.CanAccess
 local enteredAt, lastExpiration
 
@@ -59,8 +60,10 @@ local function update(alert)
     local now = GetTime()
     local remaining = expiration - now
     if remaining < fullDuration - fullTolerance or remaining > fullDuration then return end
-    if expiration - fullDuration <= enteredAt then return end
-    local refreshed = previous and previous > now
+    local appliedAt = expiration - fullDuration
+    if appliedAt <= enteredAt then return end
+    local refreshed = previous and previous > appliedAt
+    if refreshed and previous - appliedAt >= refreshThreshold then return end
     if not refreshed and now - enteredAt <= worldEntryGrace then return end
     if PlaySound then PlaySound(SOUNDKIT and SOUNDKIT.RAID_WARNING or 8959, "Master") end
     local warning = ChatTypeInfo and ChatTypeInfo.RAID_WARNING

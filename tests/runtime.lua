@@ -2543,7 +2543,18 @@ local function testOnyxiaAlert()
     event("UNIT_AURA", "player")
     check(0)
 
-    now = now + 20 * 60
+    now = now + 10 * 60 - 1
+    localized.expirationTime = now + 120 * 60
+    now = now + 2
+    event("UNIT_AURA", "player")
+    check(0)
+
+    now = localized.expirationTime - 90 * 60
+    localized.expirationTime = now + 120 * 60
+    event("UNIT_AURA", "player")
+    check(0)
+
+    now = localized.expirationTime - 90 * 60 + 1
     localized.expirationTime = now + 120 * 60
     event("UNIT_AURA", "player")
     event("UNIT_AURA", "player")
@@ -2602,6 +2613,8 @@ local function testOnyxiaAlert()
     event("UNIT_AURA", "player")
     check(3, "gained")
 
+    now = now + 1
+    named.expirationTime = now + 120 * 60
     C_UnitAuras, SOUNDKIT = nil, nil
     RaidWarningFrame.AddMessage, RaidNotice_AddMessage = nil, recordWarning
     UnitBuff = function(unit, index)
@@ -2615,7 +2628,7 @@ local function testOnyxiaAlert()
     check(4, "gained")
 
     for _, key in ipairs(keys) do _G[key] = saved[key] end
-    print("Mock runtime: Onyxia alert late login/reload/zoning, full-duration gains and refreshes, duplicate events and toggles passed")
+    print("Mock runtime: Onyxia alert late login/reload/zoning, refresh threshold at 90 minutes, fresh gains without cooldown, duplicate events and toggles passed")
 end
 
 do
