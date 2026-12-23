@@ -111,9 +111,12 @@ local ordered = ns.DungeonLoot.catalog({
     { name = "B Dungeon", kind = "dungeon", lv = "30-40", bosses = {} },
     { name = "Z Dungeon", kind = "dungeon", lv = "20-60", bosses = {} },
     { name = "Y Dungeon", kind = "dungeon", lv = "30-38", bosses = {} },
+    { name = "A Dungeon", kind = "dungeon", lv = "30-40", bosses = {} },
+    { name = "Unknown Dungeon", kind = "dungeon", bosses = {} },
 })
-assert(ordered[1].name == "Z Dungeon" and ordered[2].name == "Y Dungeon"
-    and ordered[3].name == "B Dungeon" and ordered[4].name == "Z Early Raid" and ordered[5].name == "A Raid")
+assert(ordered[1].name == "A Dungeon" and ordered[2].name == "B Dungeon" and ordered[3].name == "Y Dungeon"
+    and ordered[4].name == "Z Dungeon" and ordered[5].name == "Unknown Dungeon"
+    and ordered[6].name == "Z Early Raid" and ordered[7].name == "A Raid")
 
 local byName = {}
 for _, instance in ipairs(ns.DungeonLoot.catalog(ns.lootDB.inst)) do
@@ -163,13 +166,13 @@ local splitLoot = ns.DungeonLoot.catalog({
             zoneId = 1583, npc = "Trash" } }
     end
 end)
-assert(#splitLoot == 2 and splitLoot[1].name == "Blackrock Spire: Lower"
-    and splitLoot[2].name == "Blackrock Spire: Upper")
+assert(#splitLoot == 2 and splitLoot[1].name == "Blackrock Spire: Upper"
+    and splitLoot[2].name == "Blackrock Spire: Lower")
 for _, instance in ipairs(splitLoot) do
     assert(hasLoot(instance, "Instance trash", 1) and hasLoot(instance, "Instance trash", 2))
 end
-assert(not hasLoot(splitLoot[1], "Instance trash", 3) and hasLoot(splitLoot[2], "Instance trash", 3))
-assert(#splitLoot[2].byBoss["instance trash"].ids == 3)
+assert(not hasLoot(splitLoot[2], "Instance trash", 3) and hasLoot(splitLoot[1], "Instance trash", 3))
+assert(#splitLoot[1].byBoss["instance trash"].ids == 3)
 print("Dungeon wings: 11 level ranges, bosses by wing, and parent trash in every wing passed")
 
 local scores = { [13937] = 90, [1] = 60, [2] = 20, [3] = 99, [4] = 75, [5] = 45 }

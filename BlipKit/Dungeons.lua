@@ -4,7 +4,7 @@ local Dungeons = {}
 ns.Dungeons = Dungeons
 
 local window, instances, selected, dropdown, scroll, content, status
-local api, lines, verdict, sourceProvider
+local api, lines, verdict, sourceProvider, settings
 local rows, requested = {}, {}
 local width, rowHeight = 592, 28
 
@@ -88,6 +88,36 @@ local function paintRow(row, title, item)
         badge.icon:SetShown(gain ~= nil)
         badge.text:SetText(gain and ("%+.1f"):format(gain) or "")
     end
+end
+
+local function difficultyColor(level, playerLevel)
+    local color = GetQuestDifficultyColor and GetQuestDifficultyColor(level)
+    if color then
+        local r, g, b = color.r, color.g, color.b
+        return r, g, b, r == g and g == b and r < 1
+    end
+    local difference = level - playerLevel
+    if difference >= 5 then return 1, 0.1, 0.1 end
+    if difference >= 3 then return 1, 0.5, 0.25 end
+    if difference >= -2 then return 1, 0.82, 0 end
+    local trivialRange = UnitQuestTrivialLevelRange and UnitQuestTrivialLevelRange("player")
+    if difference >= -(trivialRange or 5) then return 0.25, 0.75, 0.25 end
+    return 0.5, 0.5, 0.5, true
+end
+
+local function coloredLevel(level, r, g, b)
+    return ("|cff%02x%02x%02x%d|r"):format(math.floor(r * 255 + 0.5), math.floor(g * 255 + 0.5),
+        math.floor(b * 255 + 0.5), level)
+end
+
+local function instanceLabel(instance, playerLevel)
+    if instance.min == math.huge or not playerLevel or playerLevel < 1 then return instance.label end
+    local r, g, b, trivial = difficultyColor(instance.max, playerLevel)
+    local range = coloredLevel(instance.max, r, g, b)
+    if instance.min ~= instance.max then
+        range = coloredLevel(instance.min, difficultyColor(instance.min, playerLevel)) .. "-" .. range
+    end
+    return instance.name .. " (" .. range .. ")", trivial
 end
 
 local function updateCatalog()
@@ -193,18 +223,37 @@ local function build()
     dropdown:SetSize(390, 28)
     dropdown:SetDefaultText("Select a dungeon or raid")
     ns.SetFont(dropdown.Text)
+    dropdown:SetSelectionText(function()
+        if selected then return instanceLabel(selected, UnitLevel("player")) end
+    end)
     dropdown:SetupMenu(function(_, root)
         local function style(frame) ns.SetFont(frame.fontString or frame.Text) end
         root:SetScrollMode(360)
-        local section
+        local section, playerLevel = nil, UnitLevel("player")
         for _, instance in ipairs(instances or {}) do
-            if instance.kind ~= section then
-                section = instance.kind
-                root:CreateTitle(section == "dungeon" and "Dungeons" or "Raids"):AddInitializer(style)
+            local text, trivial = instanceLabel(instance, playerLevel)
+            if not (settings.hideLowLevel and instance.kind == "dungeon" and trivial) then
+                if instance.kind ~= section then
+                    section = instance.kind
+                    root:CreateTitle(section == "dungeon" and "Dungeons" or "Raids"):AddInitializer(style)
+                end
+                root:CreateRadio(text, function(entry) return selected == entry end, selectInstance, instance)
+                    :AddInitializer(style)
             end
-            root:CreateRadio(instance.label, function(entry) return selected == entry end, selectInstance, instance)
-                :AddInitializer(style)
         end
+        if not section and settings.hideLowLevel then root:CreateTitle("No matching dungeons or raids"):AddInitializer(style) end
+    end)
+
+    local hideLowLevel = CreateFrame("CheckButton", nil, window, "UICheckButtonTemplate")
+    hideLowLevel:SetSize(24, 24)
+    hideLowLevel:SetPoint("LEFT", dropdown, "RIGHT", 8, 0)
+    hideLowLevel:SetChecked(settings.hideLowLevel)
+    local hideLabel = label(hideLowLevel, "GameFontHighlightSmall", "Hide low-level dungeons")
+    hideLabel:SetPoint("LEFT", hideLowLevel, "RIGHT", 4, 0)
+    hideLowLevel:SetHitRectInsets(0, -hideLabel:GetStringWidth() - 4, 0, 0)
+    hideLowLevel:SetScript("OnClick", function(self)
+        settings.hideLowLevel = not not self:GetChecked()
+        dropdown:GenerateMenu()
     end)
 
     status = label(window, "GameFontHighlightSmall")
@@ -253,7 +302,6 @@ local function display(name, toggle, provider, configured, compare)
         end
         if match then
             selected = match
-            dropdown:GenerateMenu()
         else
             print("No dungeon or raid named " .. name .. ". Select an instance from the list.")
         end
@@ -262,6 +310,7 @@ local function display(name, toggle, provider, configured, compare)
         return
     end
     window:Show()
+    dropdown:GenerateMenu()
     render(true)
 end
 
@@ -281,10 +330,18 @@ ns.RegisterModule("dungeons", {
     name = "Dungeon Browser",
     help = "dungeons [name] (alias: dg)",
     commands = { dungeons = toggle, dg = toggle },
+    init = function(saved)
+        settings = saved
+        if settings.hideLowLevel == nil then settings.hideLowLevel = false end
+    end,
     setEnabled = function(enabled)
         if not enabled and window then window:Hide() end
     end,
 })
+
+ns.OnEvent("PLAYER_LEVEL_UP", function()
+    if window and window:IsShown() then dropdown:GenerateMenu() end
+end)
 
 ns.OnRefresh(function()
     if ns.IsEnabled("dungeons") then Dungeons.refresh(ns.GearUpgrades.Comparison()) end

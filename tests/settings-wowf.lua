@@ -216,6 +216,61 @@ open()
 control(window, "Dungeon Browser"):Click()
 control(window, "Open Dungeon Browser"):Click()
 assert(BlipKitDungeons:IsVisible() and not window:IsShown())
+local dungeonDropdown = assert(find(BlipKitDungeons, function(frame)
+    return frame.GetMenuDescription and frame:GetMenuDescription()
+end), "Dungeon selector not found")
+local hideLowLevel = control(BlipKitDungeons, "Hide low-level dungeons")
+assert(not hideLowLevel:GetChecked() and not modules.dungeons.hideLowLevel)
+local function instanceChoices()
+    local names, labels = {}, {}
+    for _, option in dungeonDropdown:GetMenuDescription():EnumerateElementDescriptions() do
+        local instance = option:GetData()
+        if instance then
+            names[#names + 1] = instance.name
+            labels[instance.name] = MenuUtil.GetElementText(option)
+        end
+    end
+    return names, labels
+end
+
+local unitLevel, difficultyColor, trivialRange = UnitLevel, GetQuestDifficultyColor, UnitQuestTrivialLevelRange
+local playerLevel = 20
+UnitLevel = function(unit) if unit == "player" then return playerLevel end return unitLevel(unit) end
+GetQuestDifficultyColor, UnitQuestTrivialLevelRange = nil, function() return 5 end
+dungeonDropdown:GenerateMenu()
+local dungeonNames, dungeonLabels = instanceChoices()
+assert(dungeonNames[1] == "Blackrock Spire: Upper", dungeonNames[1])
+assert(dungeonLabels["Ragefire Chasm"] == "Ragefire Chasm (|cff80808013|r-|cffffd10018|r)", dungeonLabels["Ragefire Chasm"])
+assert(dungeonLabels["Wailing Caverns"] == "Wailing Caverns (|cff40bf4015|r-|cffff804024|r)", dungeonLabels["Wailing Caverns"])
+assert(dungeonLabels.Scholomance == "Scholomance (|cffff1a1a58|r-|cffff1a1a60|r)", dungeonLabels.Scholomance)
+
+GetQuestDifficultyColor = function(level)
+    if level < playerLevel then return { r = 0.25, g = 0.25, b = 0.25 } end
+    return { r = 1, g = 1, b = 0 }
+end
+hideLowLevel:Click()
+assert(modules.dungeons.hideLowLevel)
+local _, filtered = instanceChoices()
+assert(not filtered["Ragefire Chasm"] and filtered["The Hall of Thanes"] and filtered["Molten Core"])
+assert(filtered["The Hall of Thanes"] == "The Hall of Thanes (|cff40404013|r-|cffffff0020|r)")
+chat("/bk dg Ragefire Chasm")
+assert(dungeonDropdown:GetText() == "Ragefire Chasm (|cff40404013|r-|cff40404018|r)")
+
+playerLevel = 100
+dungeonDropdown:GenerateMenu()
+local _, noDungeons = instanceChoices()
+assert(not noDungeons.Scholomance and noDungeons["Molten Core"])
+playerLevel = 0
+dungeonDropdown:GenerateMenu()
+local _, unknownLevel = instanceChoices()
+assert(unknownLevel["Ragefire Chasm"] == "Ragefire Chasm (13-18)")
+BlipKitDungeons:Hide()
+chat("/bk dg")
+assert(hideLowLevel:GetChecked() and modules.dungeons.hideLowLevel)
+hideLowLevel:Click()
+assert(not modules.dungeons.hideLowLevel)
+UnitLevel, GetQuestDifficultyColor, UnitQuestTrivialLevelRange = unitLevel, difficultyColor, trivialRange
+print("BLIPKIT DUNGEONS: order, difficulty colors, saved filter and direct selection passed")
 BlipKitDungeons:Hide()
 open()
 control(window, "Sparkles"):Click()

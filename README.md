@@ -74,7 +74,7 @@ Use `/bk dungeons` (or `/bk dg`) and select a dungeon or raid to see upgrades gr
 
 The browser combines FLB's named dungeon/raid drop sources for known item IDs with confirmed Forever drops from the bundled ForeverDB loot snapshot, including explicitly identified instance trash. It does not assume Classic drop tables or list unconfirmed clues, so an instance with incomplete source data may omit drops.
 
-The selector has separate **Dungeons** and **Raids** sections, each sorted by minimum then maximum level. Dire Maul, Stratholme, Blackrock Spire, and Scarlet Monastery have separate wing entries. Boss and rare drops appear in their wing; instance-wide trash is listed under each wing. Ranges come from ForeverDB's loot and wing data, with missing instance ranges filled from FLB's Forever instance data.
+The selector lists **Dungeons** highest level first (by minimum, then maximum), followed by **Raids**. Level ranges use WoW's difficulty colors relative to your level. Check **Hide low-level dungeons** to leave dungeons whose maximum level is gray out of the list; this preference is saved per character and does not affect raids or direct `/bk dg <name>` commands. Dire Maul, Stratholme, Blackrock Spire, and Scarlet Monastery have separate wing entries. Boss and rare drops appear in their wing; instance-wide trash is listed under each wing. Ranges come from ForeverDB's loot and wing data, with missing instance ranges filled from FLB's Forever instance data.
 
 ## Scoring
 

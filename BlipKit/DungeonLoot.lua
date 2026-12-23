@@ -173,8 +173,14 @@ function DungeonLoot.catalog(data, itemText, getSources)
     end
     table.sort(instances, function(a, b)
         if a.kind ~= b.kind then return a.kind == "dungeon" end
-        if a.min ~= b.min then return a.min < b.min end
-        if a.max ~= b.max then return a.max < b.max end
+        if a.min ~= b.min then
+            if a.kind == "dungeon" and a.min < math.huge and b.min < math.huge then return a.min > b.min end
+            return a.min < b.min
+        end
+        if a.max ~= b.max then
+            if a.kind == "dungeon" then return a.max > b.max end
+            return a.max < b.max
+        end
         return a.name < b.name
     end)
     return instances
