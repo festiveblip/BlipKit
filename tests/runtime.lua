@@ -315,6 +315,7 @@ _G.GetInventoryItemID = function(_, slot) return worn[slot] end
 _G.C_AddOns = { GetAddOnMetadata = function() return "1.1.1" end }
 C_Item.RequestLoadItemDataByID = function() end
 UnitClass = function() return "Druid", "DRUID" end
+ITEM_CLASSES_ALLOWED = "Classes: %s"
 UnitLevel = function() return 60 end
 UnitFactionGroup = function() return "Horde" end
 TSM_API = {
@@ -947,6 +948,17 @@ assert(shown(tradeIcons) == druidIcons, "incoming trade markers")
 _G.TRADE_ENCHANT_SLOT = 1
 TradeFrame_UpdateTargetItem(1)
 assert(shown(tradeIcons) == "", "trade enchant slot does not acquire gear")
+do
+    local link = rollLinks[1]
+    C_TooltipInfo = { GetHyperlink = function(item)
+        if item == link then return { lines = { { leftText = "Classes: Warrior, Shaman, Warlock" } } } end
+    end }
+    event("BAG_UPDATE_DELAYED")
+    SetItemButtonQuality(lootButton, 2, link)
+    assert(shown(lootIcons) == "", "fallback must not badge class-restricted loot")
+    C_TooltipInfo = nil
+    SetItemButtonQuality(lootButton, nil, nil)
+end
 bags[0][1] = 900005
 event("BAG_UPDATE_DELAYED")
 assert(shown(rollIcons) == "" and shown(merchantIcons) == "", "visible offers rescore after acquisition")
@@ -1291,6 +1303,54 @@ showRoll(1)
 assert(shown(rollIcons) == balance, "acquisitions use FLB's new-copy verdict and never badge zero gain")
 scores[offerId], prospectiveGain[offerId] = nil, nil
 print("Mock runtime: six reported regressions retain their expected bag and bank badges; loot uses new-copy gain")
+
+do
+    local helm, eligible, unusable = 279033, 279034, 900006
+    local helmLink, eligibleLink = "item:" .. helm, "item:" .. eligible
+    local oldBag, oldBank, oldRoll, oldRequest =
+        bags[0][1], bags[6][1], rollLinks[1], C_Item.RequestLoadItemDataByID
+    local cached, requests = false, 0
+    C_Item.IsItemDataCachedByID = function(id) return id ~= eligible or cached end
+    C_Item.RequestLoadItemDataByID = function(id)
+        if id == eligible then requests = requests + 1 else oldRequest(id) end
+    end
+    C_TooltipInfo = { GetHyperlink = function(link)
+        if link == helmLink then
+            return { lines = { { leftText = "|cffff2020Classes: Warrior, Shaman, Warlock|r" } } }
+        elseif link == eligibleLink then
+            return { lines = { { leftText = "Classes: Shaman, |cffff7d0aDruid|r" } } }
+        end
+    end }
+    scores[helm], scores[eligible], scores[unusable] = { 1000 }, { 50 }, { 1000 }
+    rollLinks[1] = helmLink
+    for _, bag in ipairs({ 0, 6 }) do
+        bags[0][1], bags[6][1] = nil, nil
+        bags[bag][1] = helm
+        event("BAG_UPDATE_DELAYED")
+        overlay(testButton, { bag = bag, slot = 1, info = C_Container.GetContainerItemInfo(bag, 1) })
+        assert(shown(testIcons) == "", "class-restricted gear cannot win in bag or bank")
+    end
+    showRoll(1)
+    SetItemButtonQuality(lootButton, 2, helmLink)
+    assert(shown(rollIcons) == "" and shown(lootIcons) == "", "positive FLB score cannot badge class-restricted loot")
+    local _, _, verdict = ns.GearUpgrades.Comparison()
+    assert(not verdict(helmLink, "Balance"), "dungeon comparisons reject gear restricted to other classes")
+    assert(not verdict("item:" .. unusable, "Balance"), "explicit native unusability overrides FLB")
+
+    SetItemButtonQuality(lootButton, 2, eligibleLink)
+    local badge, _, pending = verdict(eligibleLink, "Balance")
+    assert(not badge and pending and shown(lootIcons) == "" and requests == 1, "uncached gear waits for item data")
+    cached = true
+    event("ITEM_DATA_LOAD_RESULT", eligible, true)
+    assert(shown(lootIcons) == balance, "class list that includes Druid does not block a loot badge")
+
+    C_TooltipInfo, C_Item.IsItemDataCachedByID, C_Item.RequestLoadItemDataByID = nil, nil, oldRequest
+    scores[helm], scores[eligible], scores[unusable] = nil, nil, nil
+    bags[0][1], bags[6][1], rollLinks[1] = oldBag, oldBank, oldRoll
+    SetItemButtonQuality(lootButton, nil, nil)
+    event("BAG_UPDATE_DELAYED")
+    print("Mock runtime: class-restricted loot, rolls, bags, bank and dungeon gear cannot receive spec badges")
+end
 
 local ring, ezra, flesh, bagRing, bankRing = 22433, 276396, 13373, 13001, 13178
 local baseInstant = C_Item.GetItemInfoInstant

@@ -7,7 +7,7 @@ local Gear = {}
 ns.GearUpgrades = Gear
 
 local db, bankOpen
-local marks, marksByLink, itemMeta = {}, {}, {}
+local marks, marksByLink, itemMeta, itemUsable = {}, {}, {}, {}
 local ownedBySlot, prospects, scoringMode = {}, {}
 local scoringAPI, scoringLines, weaponVerdict, ownedVerdict, flbComparisons
 
@@ -41,6 +41,50 @@ local function escapePattern(value)
     return value:gsub("([%^%$%(%)%%%.%[%]%*%+%-%?])", "%%%1")
 end
 
+local function hyperlinkTooltip(link)
+    local api = _G.C_TooltipInfo
+    local data = api and api.GetHyperlink and api.GetHyperlink(link)
+    if not data then return end
+    local util = _G.TooltipUtil
+    if util and util.SurfaceArgs then util.SurfaceArgs(data) end
+    return data.lines
+end
+
+local classFormat = (_G.ITEM_CLASSES_ALLOWED or "Classes: %s"):gsub("%%1%$s", "\001"):gsub("%%s", "\001")
+local classPattern = "^" .. escapePattern(classFormat):gsub("\001", "(.+)") .. "$"
+local classDelimiter = _G.LIST_DELIMITER or ","
+local classEntryPattern = "(.-)" .. escapePattern(classDelimiter)
+
+local function tooltipAllowsClass(link)
+    for _, line in ipairs(hyperlinkTooltip(link) or {}) do
+        local text = line.leftText
+        if readable(text) and type(text) == "string" then
+            local classes = text:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", ""):match(classPattern)
+            if classes then
+                local playerClass = UnitClass("player")
+                for class in (classes .. classDelimiter):gmatch(classEntryPattern) do
+                    if class:match("^%s*(.-)%s*$") == playerClass then return true end
+                end
+                return false
+            end
+        end
+    end
+    return true
+end
+
+local function canUseItem(id, link)
+    if itemUsable[id] ~= nil then return itemUsable[id] end
+    if C_Item.IsItemDataCachedByID and not C_Item.IsItemDataCachedByID(id) then
+        requestItem(id)
+        return nil
+    end
+    local playerInfo = _G.C_PlayerInfo
+    local usable = not (playerInfo and playerInfo.CanUseItem and playerInfo.CanUseItem(id) == false)
+        and tooltipAllowsClass(link or "item:" .. id)
+    itemUsable[id] = usable
+    return usable
+end
+
 local spellPatterns = {}
 for _, kind in ipairs({ "SPELL_DAMAGE", "SPELL_POWER" }) do
     local stat = "ITEM_MOD_" .. (kind == "SPELL_DAMAGE" and "SPELL_DAMAGE_DONE" or kind)
@@ -53,14 +97,10 @@ for _, kind in ipairs({ "SPELL_DAMAGE", "SPELL_POWER" }) do
 end
 
 local function tooltipSpellDamage(link)
-    local api = _G.C_TooltipInfo
-    local data = api and api.GetHyperlink and api.GetHyperlink(link)
-    if not data then return end
-    local util = _G.TooltipUtil
-    if util and util.SurfaceArgs then util.SurfaceArgs(data) end
-    if not data.lines or #data.lines == 0 then return end
+    local lines = hyperlinkTooltip(link)
+    if not lines or #lines == 0 then return end
     local total = 0
-    for _, line in ipairs(data.lines) do
+    for _, line in ipairs(lines) do
         if readable(line.leftText) and type(line.leftText) == "string" then
             local text = line.leftText:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "")
             for _, pattern in ipairs(spellPatterns) do
@@ -149,10 +189,15 @@ local function include(items, link, key, equipped, knownSlot, knownID)
         return
     end
     if not equipped then
+        local usable = canUseItem(meta.id, link)
+        if usable == nil then
+            items[#items + 1] = { id = meta.id, key = key, slot = meta.slot, link = link, unresolved = true }
+        end
+        if not usable then return end
         local extra, side = ns.gearItems[meta.id], UnitFactionGroup("player")
         if extra and (extra[2] == "a" and side ~= "Alliance" or extra[2] == "h" and side ~= "Horde") then return end
         local playerLevel = UnitLevel("player")
-        if meta.level > playerLevel or not C_PlayerInfo.CanUseItem(meta.id) then return end
+        if meta.level > playerLevel then return end
         local prof = ns.prof.DRUID
         local level
         if meta.class == 2 then level = prof.weapon[meta.subclass] or math.huge end
@@ -174,11 +219,6 @@ local weaponHands = {
     INVTYPE_WEAPONMAINHAND = "main", INVTYPE_HOLDABLE = "off",
 }
 
-local function weaponHand(link)
-    local id = itemID(link)
-    return id and weaponHands[select(4, C_Item.GetItemInfoInstant(id))]
-end
-
 local function flbItem(link, slot, knownID)
     local id = itemID(link) or knownID
     if not id then return end
@@ -190,6 +230,9 @@ local function flbItem(link, slot, knownID)
     slot = slot or groups[loc]
     local hand = weaponHands[loc]
     if not slot or (slot == "hands" and not hand and loc) then return end
+    local usable = canUseItem(id, link)
+    if usable == false then return end
+    if usable == nil then return { id = id, slot = slot, hand = hand }, true end
     local extra = ns.gearItems[id]
     local limit, max
     if C_Item.GetItemUniqueness then limit, max = C_Item.GetItemUniqueness(id) end
@@ -203,13 +246,11 @@ local function flbItem(link, slot, knownID)
 end
 
 local function flbVerdict(link, spec)
-    if isCosmetic(itemID(link)) then return false end
-    local hand = weaponVerdict and weaponHand(link)
-    if hand then return weaponVerdict(spec, link, hand, false) end
-    if ownedVerdict then
+    if ownedVerdict and not isCosmetic(itemID(link)) then
         local item, loading = flbItem(link)
-        if item then return ownedVerdict(spec, item) end
-        return false, nil, loading
+        if loading or not item then return false, nil, loading end
+        if item.hand then return weaponVerdict(spec, link, item.hand, false) end
+        return ownedVerdict(spec, item)
     end
     return false
 end
@@ -294,7 +335,7 @@ local function markOwned(key, link, specs)
 end
 
 local function refresh()
-    itemMeta, marks, marksByLink = {}, {}, {}
+    itemMeta, itemUsable, marks, marksByLink = {}, {}, {}, {}
     ownedBySlot, prospects, scoringMode = {}, {}, nil
     scoringLines = Scoring.tooltipLines(scoringAPI)
     if bankOpen then scanBank() end
@@ -309,7 +350,7 @@ local function refresh()
             item.key, item.equipped = key, equipped
             flbItems[#flbItems + 1] = item
             if item.slot == "hands" then
-                if item.hand and item.link then weapons[#weapons + 1] = item end
+                if item.hand then weapons[#weapons + 1] = item end
                 return
             end
             local pool = flbGear[item.slot] or {}

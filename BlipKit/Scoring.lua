@@ -102,7 +102,7 @@ function Scoring.weaponSetup(api, lines, owned, identify, request)
     local pools, results = {}, {}
     local function value(line, link, hand)
         local id = identify(link)
-        if not id then return end
+        if not id then return nil, true end
         local gain, loading = api.GetGain(link, line.index, { carried = false })
         if loading then request(id) end
         if gain == nil or loading then return nil, loading end

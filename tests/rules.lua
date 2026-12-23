@@ -203,5 +203,8 @@ wins, gain = upgrade("Balance", 5, "off", false)
 assert(wins and gain == 15)
 assert(not upgrade("Balance", 13937, "two", false) and upgrade("Balance", 13937, "two", true))
 assert(not upgrade("Balance", 3, "two", false) and not weapons({ staff })("Balance", 5, "off", false))
+local pending
+wins, gain, pending = weapons({ main, { hand = "off" } })("Balance", 13937, "two", false)
+assert(not wins and gain == nil and pending, "unresolved owned weapon delays a prospective upgrade")
 print("Weapon setups: Scholomance staff, one-hand and off-hand upgrades, ties and usability passed")
 print("Dungeon selector: Forever ranges and level ordering passed")
