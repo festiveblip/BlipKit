@@ -340,6 +340,63 @@ assert(#chat == chatCount, "Debug off is silent")
 print = originalPrint
 print("Combat Text debug: slash toggle, safe event fields and attribution decisions passed")
 
+local boss = "Baroness Anastari"
+local lacerateImmune = "You Lacerate Immune Baroness Anastari. (Immune)"
+Enum = { CombatLogMessageOrder = { Oldest = 0, Newest = 1 } }
+local function log(line, order)
+    event("COMBAT_LOG_MESSAGE", line, 1, 1, 1, order or Enum.CombatLogMessageOrder.Newest)
+end
+units.target, units.focus, units.nameplate1, units.softenemy, units.boss1 = boss, boss, boss, boss, boss
+group = true
+event("PLAYER_ENTERING_WORLD")
+log(lacerateImmune, Enum.CombatLogMessageOrder.Oldest)
+log("Their Lacerate was resisted by " .. boss .. ".")
+log("Your Maul hit Immune Monster 344 Physical.")
+assert(result() == "", "Replayed, unrelated and damage lines are not outgoing misses")
+for i = 1, 2 do
+    log(lacerateImmune)
+    log("Your Maul hit Baroness Anastari 344 Physical.")
+    log("Your Melee hit Baroness Anastari 223 Physical.")
+    advance(0.15)
+    assert(#visibleLines(false) == i and result() == "IMMUNE", "Both readable Lacerate results show in a group")
+end
+for _, entry in ipairs({
+    { "Your Moonfire was resisted by " .. boss .. ".", "RESISTED" },
+    { "Your Maul missed " .. boss .. ".", "MISSED" },
+    { "Your Maul was dodged by " .. boss .. ".", "DODGED" },
+    { "Your Maul was parried by " .. boss .. ".", "PARRIED" },
+}) do
+    log(entry[1])
+    assert(result() == entry[2])
+end
+event("PLAYER_ENTERING_WORLD")
+for i = 1, 2 do
+    cast("maul-" .. i, 6807, boss)
+    swing()
+    event("UNIT_SPELLCAST_SENT", "player", secret, "lacerate-" .. i, 1328616)
+    event("UNIT_SPELLCAST_SUCCEEDED", "player", "lacerate-" .. i, 1328616)
+    log(i == 1 and secret or "|Ky28|k")
+    hit("target", "WOUND", 1)
+    recordedHit("IMMUNE", 1)
+    advance(0.1)
+    assert(#visibleLines(false) == i and result() == "IMMUNE", "Protected log needs the Lacerate instant fallback")
+    advance(0.2)
+end
+for _, logFirst in ipairs({ true, false }) do
+    event("PLAYER_ENTERING_WORLD")
+    cast("boss-lacerate", 1328616, boss)
+    if logFirst then log(lacerateImmune) end
+    hit("boss1", "IMMUNE", 1)
+    advance(0.065)
+    assert(result() == "IMMUNE", "A readable boss alias can match the enemy cast target")
+    if not logFirst then log(lacerateImmune) end
+    assert(#visibleLines(false) == 1, "A result from both sources displays only once")
+end
+units.target, units.focus, units.nameplate1, units.softenemy, units.boss1 = "A", "A", "A", "A", nil
+group = false
+event("PLAYER_ENTERING_WORLD")
+print("Combat Text Lacerate: grouped readable and protected results, Maul/melee overlap, and cross-source dedupe passed")
+
 channel(secret)
 hit("nameplate1", "WOUND", 8)
 advance(0.25)

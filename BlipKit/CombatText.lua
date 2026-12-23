@@ -14,6 +14,7 @@ local colors = {
 }
 local channel, tick, pending
 local sent = {}
+local shownResults = {}
 local attacks, targetVersion = {}, 0
 local tickWindow, resultWindow = 0.22, 0.05
 local hurricaneIDs = { [16914] = true, [17401] = true, [17402] = true, [27012] = true, [48467] = true }
@@ -24,6 +25,7 @@ local results = {
 local spellTimings = {
     { id = 8921, window = 0.28, school = 64, instant = true },
     { id = 5570, window = 0.28, school = 8, instant = true },
+    { id = 1328616, window = 0.28, school = 1, instant = true },
     { id = 5176, window = 1.6, school = 8 },
     { id = 2912, window = 1.6, school = 64 },
 }
@@ -36,6 +38,58 @@ local function read(api, kind, ...)
     if not api then return end
     local ok, value = pcall(api, ...)
     if ok then return readable(value, kind) end
+end
+
+local missWords = {
+    immune = "IMMUNE", resisted = "RESIST", missed = "MISS", dodged = "DODGE", parried = "PARRY",
+    blocked = "BLOCK", evaded = "EVADE", deflected = "DEFLECT", reflected = "REFLECT", absorbed = "ABSORB",
+}
+
+local function resultName(name)
+    return name and name:gsub("^%s*%[?", ""):gsub("%]?%s*$", ""):lower()
+end
+
+local function readOwnMiss(line)
+    line = line:gsub("|H.-|h(.-)|h", "%1"):gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "")
+    line = line:gsub("^[%d:%./%-%s]+>%s*", "")
+    local own = line:match("^You (.+)$") or line:match("^Your (.+)$")
+    if not own then return end
+    local body, note = own:match("^(.-)%.%s*%((%a+)%)%s*$")
+    body = body or own:match("^(.-)%.%s*$")
+    if not body then return end
+    body = " " .. body
+    local lower = body:lower()
+    note = note and note:lower()
+    for word, action in pairs(missWords) do
+        if not note or note == word then
+            local first, last = lower:find(" was " .. word .. " by ", 1, true)
+            if not first and (note or word == "missed") then
+                first, last = lower:find(" " .. word .. " ", 1, true)
+            end
+            if first and last < #body then
+                local name = body:sub(last + 1)
+                if not name:match("%s%d[%d%.,]*%s+%a+$") then return action, resultName(name) end
+            end
+        end
+    end
+end
+
+local function duplicateSource(source, action, name, now)
+    if not name then return false end
+    local duplicate
+    for i = #shownResults, 1, -1 do
+        local previous = shownResults[i]
+        if now - previous.at > 2 * resultWindow then
+            table.remove(shownResults, i)
+        elseif not duplicate and previous.source ~= source and previous.action == action and previous.name == name then
+            table.remove(shownResults, i)
+            duplicate = true
+        end
+    end
+    if not duplicate then
+        shownResults[#shownResults + 1] = { source = source, action = action, name = name, at = now }
+    end
+    return duplicate
 end
 
 local function debugValue(value, typeOnly)
@@ -295,8 +349,12 @@ local function flushResults(batch)
         local label = results[hit.action]
         if matched and label and not shown[label] then
             shown[label] = true
-            show(hit.action, label)
-            if settings.debug then debugLog("shown", hit.unit, label, reason) end
+            if duplicateSource("UNIT_COMBAT", hit.action, hit.name, GetTime()) then
+                if settings.debug then debugLog("suppressed", hit.unit, label, "duplicate of COMBAT_LOG_MESSAGE") end
+            else
+                show(hit.action, label)
+                if settings.debug then debugLog("shown", hit.unit, label, reason, "source=UNIT_COMBAT") end
+            end
         elseif settings.debug then
             debugLog("suppressed", hit.unit, hit.action, matched and (label and "duplicate label" or "not a miss")
                 or reason)
@@ -345,8 +403,18 @@ local function queueResult(unit, action, school, plate, now)
             return
         end
     end
-    pending[#pending + 1] = { unit = unit, action = action, school = school, plate = plate, channelTick = channelTick,
-        target = target, guid = guid, at = now, version = targetVersion }
+    local hit = { unit = unit, action = action, school = school, plate = plate, channelTick = channelTick,
+        target = target, guid = guid, name = results[action] and resultName(read(UnitName, "string", unit)),
+        at = now, version = targetVersion }
+    if results[action] then
+        for i, previous in ipairs(pending) do
+            if previous.at == now and previous.action == "WOUND" then
+                table.insert(pending, i, hit)
+                return
+            end
+        end
+    end
+    pending[#pending + 1] = hit
 end
 
 local function countTarget(unit)
@@ -381,7 +449,7 @@ ns.OnEvent("UNIT_COMBAT", function(_, unit, action, flag, amount, school)
         return
     end
     local plate = unit:match("^nameplate%d+$") ~= nil
-    if not plate and unit ~= "target" and unit ~= "focus" and unit ~= "softenemy" then
+    if not plate and unit ~= "target" and unit ~= "focus" and unit ~= "softenemy" and not unit:match("^boss%d+$") then
         if settings.debug then debugLog("suppressed", unit, action, "unsupported unit token") end
         return
     end
@@ -391,6 +459,25 @@ ns.OnEvent("UNIT_COMBAT", function(_, unit, action, flag, amount, school)
     end
     if channel and plate and action == "WOUND" and (school == 8 or not school) then countTarget(unit) end
     queueResult(unit, action, school, plate, GetTime())
+end)
+
+ns.OnEvent("COMBAT_LOG_MESSAGE", function(_, message, _, _, _, order)
+    if not ns.IsEnabled(id) then return end
+    local oldest = Enum and Enum.CombatLogMessageOrder and Enum.CombatLogMessageOrder.Oldest
+    if oldest ~= nil and readable(order, "number") == oldest then return end
+    local line = readable(message, "string")
+    if not line or line:find("|K", 1, true) then
+        if settings.debug then debugLog("COMBAT_LOG_MESSAGE unavailable; using UNIT_COMBAT fallback") end
+        return
+    end
+    local action, name = readOwnMiss(line)
+    if not action then return end
+    if duplicateSource("COMBAT_LOG_MESSAGE", action, name, GetTime()) then
+        if settings.debug then debugLog("suppressed", results[action], "duplicate of UNIT_COMBAT") end
+        return
+    end
+    show(action, results[action])
+    if settings.debug then debugLog("shown", results[action], "source=COMBAT_LOG_MESSAGE") end
 end)
 
 local function resolveCastTarget(target, guid, name)
@@ -526,6 +613,7 @@ end
 
 local function clear()
     channel, tick, pending, sent, attacks = nil, nil, nil, {}, {}
+    shownResults = {}
     if anchor then
         for _, line in ipairs(lines) do
             line.text:Hide()

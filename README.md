@@ -121,7 +121,9 @@ Combat Text shows likely outgoing immunities, full resists, misses, and other fa
 
 `Hurricane ~N` estimates how many enemies a tick hit, counting only enemies with visible nameplates. Enable enemy nameplates for the most useful count. Other nearby damage can affect the estimate, and enemies without visible plates aren't counted.
 
-Use `/bk ct debug` or **Log Combat Text events in chat** in the Combat Text settings to troubleshoot missing results. The trace shows casts, unit combat events, and why a result was shown or suppressed. It never prints damage amounts.
+When Forever supplies readable player combat-log text, BlipKit recognizes English miss lines directly and avoids showing a second copy from unit events. When the text is hidden, BlipKit falls back to matching unit events to your attacks.
+
+Use `/bk ct debug` or **Log Combat Text events in chat** in the Combat Text settings to troubleshoot missing results. The trace shows casts, unit combat events, and which source showed or suppressed a result. It never prints damage amounts.
 
 Combat Text scrolls upward and fades on the right side by default. The update moves the old default and positions that would clip to the new default once; usable custom positions are kept. In `/bk → Combat Text`, you can toggle the module, change its font size, or choose **Unlock the Combat Text anchor** to drag it. The new position is saved, but the drag handle locks and hides again when settings close or the UI reloads. Use **Reset anchor position** to return to the right side. The anchor commands are `/bk combattext lock`, `/bk combattext unlock`, and `/bk combattext reset`.
 
